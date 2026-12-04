@@ -7,9 +7,17 @@ use rusqlite::{params, OptionalExtension, Row, Transaction};
 use crate::db::Database;
 use crate::error::{StorageError, StorageResult};
 
+// Balance = opening balance + transactions dated after the opening date (a statement
+// balance "as of" a date already includes that day's activity).
 const ACCOUNT_SELECT: &str = "
     SELECT a.id, a.institution_id, i.name, a.name, a.kind, a.last4, a.alias, a.currency,
-           a.opening_balance_cents, a.opening_date, a.archived, a.created_at
+           a.opening_balance_cents, a.opening_date, a.archived, a.created_at,
+           a.opening_balance_cents + COALESCE((
+               SELECT SUM(t.amount_cents) FROM transactions t
+               WHERE t.account_id = a.id
+                 AND (a.opening_date IS NULL OR t.posted_date > a.opening_date)), 0),
+           (SELECT COUNT(*) FROM transactions t WHERE t.account_id = a.id),
+           (SELECT MAX(t.posted_date) FROM transactions t WHERE t.account_id = a.id)
     FROM accounts a
     LEFT JOIN institutions i ON i.id = a.institution_id";
 
@@ -27,6 +35,9 @@ struct AccountRow {
     opening_date: Option<NaiveDate>,
     archived: bool,
     created_at: DateTime<Utc>,
+    current_balance_cents: i64,
+    transaction_count: i64,
+    last_transaction_date: Option<NaiveDate>,
 }
 
 impl AccountRow {
@@ -44,6 +55,9 @@ impl AccountRow {
             opening_date: r.get(9)?,
             archived: r.get(10)?,
             created_at: r.get(11)?,
+            current_balance_cents: r.get(12)?,
+            transaction_count: r.get(13)?,
+            last_transaction_date: r.get(14)?,
         })
     }
 
@@ -61,6 +75,9 @@ impl AccountRow {
             opening_date: self.opening_date,
             archived: self.archived,
             created_at: self.created_at,
+            current_balance: Money::from_cents(self.current_balance_cents),
+            transaction_count: self.transaction_count,
+            last_transaction_date: self.last_transaction_date,
         })
     }
 }

@@ -4,7 +4,22 @@
 // in-memory preview backend is used instead. Nothing is persisted in that mode.
 
 import { invoke } from '@tauri-apps/api/core';
-import type { Account, AccountInput, AppInfo, Id, Institution } from './types';
+import type {
+	Account,
+	AccountInput,
+	AppInfo,
+	ColumnMapping,
+	Id,
+	ImportBatch,
+	ImportPreview,
+	ImportProfile,
+	ImportResult,
+	Institution,
+	TransactionFilter,
+	TransactionPage,
+	TransactionPatch,
+	TransactionRow
+} from './types';
 
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -26,6 +41,30 @@ export interface Api {
 	setAccountArchived(id: Id, archived: boolean): Promise<Account>;
 	deleteAccount(id: Id): Promise<void>;
 	accountTransactionCount(id: Id): Promise<number>;
+
+	importPreview(req: ImportRequest & { mapping: ColumnMapping | null }): Promise<ImportPreview>;
+	importCommit(
+		req: ImportRequest & {
+			mapping: ColumnMapping;
+			profileLabel: string | null;
+			saveProfile: { name: string; institution: string | null } | null;
+		}
+	): Promise<ImportResult>;
+	listImports(): Promise<ImportBatch[]>;
+	undoImport(batchId: Id): Promise<number>;
+	listImportProfiles(): Promise<ImportProfile[]>;
+	deleteImportProfile(profileId: string): Promise<void>;
+
+	listTransactions(filter: TransactionFilter): Promise<TransactionPage>;
+	updateTransaction(id: Id, patch: TransactionPatch): Promise<TransactionRow>;
+	deleteTransaction(id: Id): Promise<void>;
+}
+
+export interface ImportRequest {
+	accountId: Id;
+	fileName: string;
+	/** Raw file bytes; sent as a number array, which is fine at statement sizes. */
+	bytes: Uint8Array;
 }
 
 const tauriApi: Api = {
@@ -36,8 +75,25 @@ const tauriApi: Api = {
 	updateAccount: (id, input) => call('update_account', { id, input }),
 	setAccountArchived: (id, archived) => call('set_account_archived', { id, archived }),
 	deleteAccount: (id) => call('delete_account', { id }),
-	accountTransactionCount: (id) => call('account_transaction_count', { id })
+	accountTransactionCount: (id) => call('account_transaction_count', { id }),
+
+	importPreview: ({ bytes, ...rest }) =>
+		call('import_preview', { ...rest, bytes: Array.from(bytes) }),
+	importCommit: ({ bytes, ...rest }) =>
+		call('import_commit', { ...rest, bytes: Array.from(bytes) }),
+	listImports: () => call('list_imports'),
+	undoImport: (batchId) => call('undo_import', { batchId }),
+	listImportProfiles: () => call('list_import_profiles'),
+	deleteImportProfile: (profileId) => call('delete_import_profile', { profileId }),
+
+	listTransactions: (filter) => call('list_transactions', { filter }),
+	updateTransaction: (id, patch) => call('update_transaction', { id, patch }),
+	deleteTransaction: (id) => call('delete_transaction', { id })
 };
+
+async function desktopOnly(): Promise<never> {
+	throw new Error('Statement import runs in the desktop app (`just dev`), not the browser preview.');
+}
 
 function previewApi(): Api {
 	const institutions: Institution[] = [];
@@ -58,6 +114,9 @@ function previewApi(): Api {
 		const institution_id = institutionFor(input);
 		return {
 			...input,
+			current_balance: input.opening_balance,
+			transaction_count: 0,
+			last_transaction_date: null,
 			id,
 			name: input.name.trim(),
 			institution_id,
@@ -100,7 +159,18 @@ function previewApi(): Api {
 			find(id);
 			accounts = accounts.filter((x) => x.id !== id);
 		},
-		accountTransactionCount: async () => 0
+		accountTransactionCount: async () => 0,
+
+		importPreview: desktopOnly,
+		importCommit: desktopOnly,
+		listImports: async () => [],
+		undoImport: desktopOnly,
+		listImportProfiles: async () => [],
+		deleteImportProfile: desktopOnly,
+
+		listTransactions: async () => ({ rows: [], total_count: 0, inflow: 0, outflow: 0, net: 0 }),
+		updateTransaction: desktopOnly,
+		deleteTransaction: desktopOnly
 	};
 }
 

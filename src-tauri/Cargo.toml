@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 finance-core.workspace = true
 finance-storage.workspace = true
+finance-importers.workspace = true
 tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true

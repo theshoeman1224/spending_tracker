@@ -1,6 +1,7 @@
 //! Tauri desktop shell: opens the encrypted database and exposes it to the UI.
 
 mod commands;
+mod import_commands;
 mod keystore;
 
 use std::path::{Path, PathBuf};
@@ -44,6 +45,15 @@ pub fn run() {
             commands::set_account_archived,
             commands::delete_account,
             commands::account_transaction_count,
+            import_commands::import_preview,
+            import_commands::import_commit,
+            import_commands::list_imports,
+            import_commands::undo_import,
+            import_commands::list_import_profiles,
+            import_commands::delete_import_profile,
+            import_commands::list_transactions,
+            import_commands::update_transaction,
+            import_commands::delete_transaction,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

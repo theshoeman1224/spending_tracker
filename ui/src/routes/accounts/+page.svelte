@@ -40,6 +40,8 @@
 	// negative. The form asks for "amount owed" as a positive number instead.
 	const displayBalance = (a: Pick<Account, 'kind' | 'opening_balance'>) =>
 		isLiability(a.kind) ? -a.opening_balance : a.opening_balance;
+	const currentBalance = (a: Account) =>
+		isLiability(a.kind) ? -a.current_balance : a.current_balance;
 
 	// ---- Add / edit form ---------------------------------------------------------------
 	let dialog: HTMLDialogElement | undefined = $state();
@@ -179,10 +181,9 @@
 							</div>
 						</div>
 						<div class="text-right">
-							<div class="num text-sm">{formatCents(displayBalance(a))}</div>
+							<div class="num text-sm">{formatCents(currentBalance(a))}</div>
 							<div class="text-xs text-stone-500">
-								{isLiability(a.kind) ? 'owed' : 'balance'}{#if a.opening_date}&nbsp;on
-									{a.opening_date}{/if}
+								{isLiability(a.kind) ? 'owed' : 'balance'} · {a.transaction_count.toLocaleString()} txns{#if a.last_transaction_date}, last {a.last_transaction_date}{/if}
 							</div>
 						</div>
 						<div class="flex gap-1">
@@ -259,7 +260,7 @@
 			</div>
 			<div>
 				<label class="label" for="balance">
-					{isLiability(form.kind) ? 'Amount owed' : 'Opening balance'}
+					{isLiability(form.kind) ? 'Amount owed' : 'Balance'} on the “as of” date
 				</label>
 				<input
 					id="balance"
@@ -275,7 +276,8 @@
 			</div>
 		</div>
 		<p class="text-xs text-stone-500">
-			Only the last 4 digits are stored. Never enter a full card or account number.
+			The balance is your starting point: imported transactions dated after the “as of” date are
+			added to it. Only the last 4 digits are stored. Never enter a full card or account number.
 		</p>
 
 		{#if formError}<p class="text-sm text-red-700" role="alert">{formError}</p>{/if}

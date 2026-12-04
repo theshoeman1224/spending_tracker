@@ -9,10 +9,14 @@ pub enum StorageError {
     NotFound { entity: &'static str, id: i64 },
     #[error(transparent)]
     Validation(#[from] ValidationError),
+    #[error("{0}")]
+    Invalid(String),
     #[error("stored data is invalid: {0}")]
     Corrupt(#[from] UnknownVariant),
     #[error("database error: {0}")]
     Sqlite(#[from] rusqlite::Error),
+    #[error("stored JSON is invalid: {0}")]
+    Json(#[from] serde_json::Error),
     #[error("migration failed: {0}")]
     Migration(#[from] rusqlite_migration::Error),
 }

@@ -3,6 +3,8 @@
 mod accounts;
 mod db;
 mod error;
+mod profiles;
+mod transactions;
 
 pub use db::Database;
 pub use error::{StorageError, StorageResult};

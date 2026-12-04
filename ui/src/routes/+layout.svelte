@@ -3,16 +3,23 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
 	import { inTauri } from '#lib/api.ts';
+	import { filters, saveFilters } from '#lib/filters.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// Persist the global filter whenever any part of it changes.
+	$effect(() => {
+		JSON.stringify(filters);
+		saveFilters();
+	});
 
 	// Sections arrive milestone by milestone; later ones are listed so the roadmap is visible.
 	const nav = [
 		{ href: '/', label: 'Overview' },
 		{ href: '/accounts', label: 'Accounts' },
-		{ label: 'Transactions', soon: 'M2' },
-		{ label: 'Import', soon: 'M2' },
+		{ href: '/transactions', label: 'Transactions' },
+		{ href: '/import', label: 'Import' },
 		{ label: 'Subscriptions', soon: 'M4' },
 		{ label: 'Loans', soon: 'M4' },
 		{ label: 'AI export', soon: 'M6' }

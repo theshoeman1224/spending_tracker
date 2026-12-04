@@ -1,0 +1,164 @@
+//! The path the import commands take: parse fixture files → dedupe → store → query.
+
+use std::path::PathBuf;
+
+use chrono::NaiveDate;
+use finance_core::{
+    AccountInput, AccountKind, Direction, ImportMeta, ImportSource, Money, NewTransaction,
+    TransactionFilter, TransactionKind,
+};
+use finance_importers::{parse, ParseRequest, ParsedFile};
+use finance_storage::Database;
+
+fn parse_fixture(name: &str, kind: AccountKind) -> ParsedFile {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures")
+        .join(name);
+    let bytes = std::fs::read(path).unwrap();
+    parse(ParseRequest {
+        file_name: name,
+        bytes: &bytes,
+        account_kind: kind,
+        user_profiles: &[],
+        mapping: None,
+    })
+    .unwrap()
+}
+
+fn import(db: &mut Database, account: i64, name: &str, kind: AccountKind) -> (i64, i64) {
+    let parsed = parse_fixture(name, kind);
+    let rows: Vec<NewTransaction> = parsed.rows.iter().map(|r| r.to_new_transaction()).collect();
+    let meta = ImportMeta {
+        source: ImportSource::File,
+        file_name: Some(name.into()),
+        file_sha256: Some(parsed.file_sha256),
+        profile: parsed.profile_name,
+        rows_total: parsed.data_rows as i64,
+        rows_skipped: (parsed.skipped.len() + parsed.errors.len()) as i64,
+    };
+    let s = db.import_transactions(account, &meta, &rows).unwrap();
+    (s.inserted, s.duplicates)
+}
+
+fn account(db: &mut Database, name: &str, kind: AccountKind, opening: i64) -> i64 {
+    db.create_account(AccountInput {
+        institution_id: None,
+        institution_name: Some("Test Bank".into()),
+        name: name.into(),
+        kind,
+        last4: None,
+        alias: None,
+        currency: "USD".into(),
+        opening_balance: Money::from_cents(opening),
+        opening_date: NaiveDate::from_ymd_opt(2026, 10, 31),
+    })
+    .unwrap()
+    .id
+}
+
+#[test]
+fn import_reimport_overlap_and_merged_views() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Database::open_encrypted(dir.path().join("t.db"), "test-key").unwrap();
+    let chase = account(&mut db, "Chase card", AccountKind::CreditCard, 0);
+    let amex = account(&mut db, "Amex", AccountKind::CreditCard, 0);
+    let bofa = account(&mut db, "BofA checking", AccountKind::Checking, 200_000);
+
+    assert_eq!(
+        import(
+            &mut db,
+            chase,
+            "chase_card.fake.csv",
+            AccountKind::CreditCard
+        ),
+        (6, 0)
+    );
+    // Same file again: nothing new.
+    assert_eq!(
+        import(
+            &mut db,
+            chase,
+            "chase_card.fake.csv",
+            AccountKind::CreditCard
+        ),
+        (0, 6)
+    );
+    // Overlapping later export: only the one new row.
+    assert_eq!(
+        import(
+            &mut db,
+            chase,
+            "chase_card_overlap.fake.csv",
+            AccountKind::CreditCard
+        ),
+        (1, 3)
+    );
+    assert_eq!(
+        import(&mut db, amex, "amex.fake.csv", AccountKind::CreditCard),
+        (3, 0)
+    );
+    assert_eq!(
+        import(
+            &mut db,
+            bofa,
+            "bofa_checking.fake.csv",
+            AccountKind::Checking
+        ),
+        (3, 0)
+    );
+
+    let all = db
+        .query_transactions(&TransactionFilter::default())
+        .unwrap();
+    assert_eq!(all.total_count, 13);
+
+    // Merged credit-card view = sum of the single-card views.
+    let cards = TransactionFilter {
+        account_ids: vec![chase, amex],
+        ..Default::default()
+    };
+    let merged = db.query_transactions(&cards).unwrap();
+    let single = |db: &Database, id| {
+        db.query_transactions(&TransactionFilter {
+            account_ids: vec![id],
+            ..Default::default()
+        })
+        .unwrap()
+    };
+    let (c, a) = (single(&db, chase), single(&db, amex));
+    assert_eq!(merged.total_count, c.total_count + a.total_count);
+    assert_eq!(merged.net, c.net + a.net);
+    assert_eq!(merged.outflow, c.outflow + a.outflow);
+
+    // Card purchases across both cards.
+    let purchases = db
+        .query_transactions(&TransactionFilter {
+            account_ids: vec![chase, amex],
+            kinds: vec![TransactionKind::Purchase],
+            direction: Some(Direction::Outflow),
+            ..Default::default()
+        })
+        .unwrap();
+    // Chase: 15.49 + 64.12*2 + 11.99; Amex: 23.18 + 412.60
+    assert_eq!(purchases.total_count, 6);
+    assert_eq!(
+        purchases.outflow.cents(),
+        -(1549 + 6412 * 2 + 1199 + 2318 + 41260)
+    );
+
+    // Checking balance: 2,000 opening (as of 10/31) + 3,100 - 1,250 - 15.40.
+    // The 11/01 "beginning balance" row has no amount and was skipped, not double-counted.
+    assert_eq!(
+        db.get_account(bofa).unwrap().current_balance.cents(),
+        200_000 + 310_000 - 125_000 - 1540
+    );
+
+    // Undoing the overlap import removes only its one row.
+    let batches = db.list_imports(50).unwrap();
+    let overlap = batches
+        .iter()
+        .find(|b| b.file_name.as_deref() == Some("chase_card_overlap.fake.csv"))
+        .unwrap();
+    assert_eq!(db.undo_import(overlap.id).unwrap(), 1);
+    assert_eq!(single(&db, chase).total_count, 6);
+}

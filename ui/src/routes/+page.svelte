@@ -16,13 +16,13 @@
 			.catch((e: Error) => (error = e.message));
 	});
 
-	// Opening balances only until transactions arrive in milestone 2.
 	const assets = $derived(
-		accounts.filter((a) => !isLiability(a.kind)).reduce((s, a) => s + a.opening_balance, 0)
+		accounts.filter((a) => !isLiability(a.kind)).reduce((s, a) => s + a.current_balance, 0)
 	);
 	const liabilities = $derived(
-		accounts.filter((a) => isLiability(a.kind)).reduce((s, a) => s + a.opening_balance, 0)
+		accounts.filter((a) => isLiability(a.kind)).reduce((s, a) => s + a.current_balance, 0)
 	);
+	const transactionCount = $derived(accounts.reduce((s, a) => s + a.transaction_count, 0));
 	const byKind = $derived(
 		Object.entries(Object.groupBy(accounts, (a) => a.kind)).map(([kind, list]) => ({
 			kind: kind as Account['kind'],
@@ -47,20 +47,26 @@
 {:else}
 	<div class="mt-6 grid max-w-3xl grid-cols-3 gap-4">
 		<div class="card p-4">
-			<div class="text-xs text-stone-500">Assets (opening)</div>
+			<div class="text-xs text-stone-500">Assets</div>
 			<div class="num mt-1 text-2xl">{formatCents(assets)}</div>
 		</div>
 		<div class="card p-4">
-			<div class="text-xs text-stone-500">Owed (opening)</div>
+			<div class="text-xs text-stone-500">Owed</div>
 			<div class="num mt-1 text-2xl">{formatCents(-liabilities)}</div>
 		</div>
 		<div class="card p-4">
-			<div class="text-xs text-stone-500">Net worth (opening)</div>
+			<div class="text-xs text-stone-500">Net worth</div>
 			<div class="num mt-1 text-2xl">{formatCents(assets + liabilities)}</div>
 		</div>
 	</div>
 	<p class="mt-2 text-xs text-stone-500">
-		Figures use opening balances until statement imports land (milestone 2).
+		{#if transactionCount === 0}
+			Balances are your opening balances.
+			<a class="text-emerald-700 underline" href="/import">Import a statement</a> to bring them up to date.
+		{:else}
+			Opening balances plus {transactionCount.toLocaleString()} imported transactions. Spending charts
+			arrive in milestone 3.
+		{/if}
 	</p>
 	<ul class="mt-6 flex gap-2 text-sm">
 		{#each byKind as k (k.kind)}

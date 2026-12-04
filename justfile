@@ -5,6 +5,10 @@ tauri := "ui/node_modules/.bin/tauri"
 default:
     @just --list
 
+# Check dependencies, build a release binary and start it (see start.sh --help).
+start *ARGS:
+    ./start.sh {{ARGS}}
+
 # One-time setup: UI dependencies (Rust crates download on first build).
 setup:
     npm --prefix ui install

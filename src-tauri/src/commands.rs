@@ -7,9 +7,12 @@ use tauri::State;
 
 use crate::AppState;
 
-type CmdResult<T> = Result<T, String>;
+pub type CmdResult<T> = Result<T, String>;
 
-fn with_db<T>(state: &AppState, f: impl FnOnce(&mut Database) -> StorageResult<T>) -> CmdResult<T> {
+pub fn with_db<T>(
+    state: &AppState,
+    f: impl FnOnce(&mut Database) -> StorageResult<T>,
+) -> CmdResult<T> {
     let mutex = state.db.as_ref().map_err(Clone::clone)?;
     let mut db = mutex
         .lock()

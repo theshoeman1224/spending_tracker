@@ -109,6 +109,11 @@ pub struct Account {
     pub opening_date: Option<NaiveDate>,
     pub archived: bool,
     pub created_at: DateTime<Utc>,
+    /// Opening balance plus every transaction posted after `opening_date`
+    /// (all transactions when there is no opening date).
+    pub current_balance: Money,
+    pub transaction_count: i64,
+    pub last_transaction_date: Option<NaiveDate>,
 }
 
 /// Input for creating or fully updating an account.

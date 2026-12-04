@@ -1,0 +1,20 @@
+[package]
+name = "finance-importers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Statement file parsing (CSV, TSV, Excel) into normalized transactions"
+
+[dependencies]
+finance-core.workspace = true
+calamine.workspace = true
+chrono.workspace = true
+csv.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+rust_xlsxwriter.workspace = true

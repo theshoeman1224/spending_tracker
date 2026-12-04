@@ -8,8 +8,12 @@ use rusqlite_migration::{Migrations, M};
 
 use crate::error::{StorageError, StorageResult};
 
-static MIGRATIONS: LazyLock<Migrations<'static>> =
-    LazyLock::new(|| Migrations::new(vec![M::up(include_str!("../migrations/0001_initial.sql"))]));
+static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
+    Migrations::new(vec![
+        M::up(include_str!("../migrations/0001_initial.sql")),
+        M::up(include_str!("../migrations/0002_imports.sql")),
+    ])
+});
 
 /// A handle to the finance database. Not `Sync`: wrap it in a `Mutex` to share it.
 pub struct Database {
@@ -90,7 +94,7 @@ mod tests {
     #[test]
     fn in_memory_db_migrates_and_enforces_foreign_keys() {
         let db = Database::open_in_memory().unwrap();
-        assert_eq!(db.schema_version().unwrap(), 1);
+        assert_eq!(db.schema_version().unwrap(), 2);
         let err = db
             .conn()
             .execute(

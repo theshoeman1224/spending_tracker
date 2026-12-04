@@ -1,0 +1,99 @@
+# Built-in CSV layouts for common US banks and card issuers.
+#
+# A profile matches when every `signature` header is present in the file (case-insensitive).
+# The most specific match (longest signature) wins; user-saved profiles beat built-ins.
+# Sign convention after mapping: money out is negative. `negate = true` is for issuers
+# that export purchases as positive numbers.
+#
+# Columns such as "Account #" / "Card No." are deliberately never mapped.
+
+[[profile]]
+id = "builtin:chase-card"
+name = "Chase credit card"
+institution = "Chase"
+signature = ["Transaction Date", "Post Date", "Description", "Category", "Type", "Amount"]
+mapping = { date = "Transaction Date", description = "Description", category = "Category", amount = { mode = "single", column = "Amount", negate = false } }
+
+[[profile]]
+id = "builtin:chase-bank"
+name = "Chase checking / savings"
+institution = "Chase"
+signature = ["Details", "Posting Date", "Description", "Amount", "Type", "Balance"]
+mapping = { date = "Posting Date", description = "Description", amount = { mode = "single", column = "Amount", negate = false } }
+
+[[profile]]
+id = "builtin:amex"
+name = "American Express"
+institution = "American Express"
+signature = ["Date", "Description", "Amount", "Card Member"]
+mapping = { date = "Date", description = "Description", amount = { mode = "single", column = "Amount", negate = true } }
+
+[[profile]]
+id = "builtin:amex-basic"
+name = "American Express (basic export)"
+institution = "American Express"
+signature = ["Date", "Description", "Amount", "Extended Details"]
+mapping = { date = "Date", description = "Description", amount = { mode = "single", column = "Amount", negate = true } }
+
+[[profile]]
+id = "builtin:capital-one-card"
+name = "Capital One credit card"
+institution = "Capital One"
+signature = ["Transaction Date", "Posted Date", "Description", "Category", "Debit", "Credit"]
+mapping = { date = "Transaction Date", description = "Description", category = "Category", amount = { mode = "debit_credit", debit = "Debit", credit = "Credit" } }
+
+[[profile]]
+id = "builtin:capital-one-bank"
+name = "Capital One 360 checking / savings"
+institution = "Capital One"
+signature = ["Account Number", "Transaction Description", "Transaction Date", "Transaction Type", "Transaction Amount", "Balance"]
+mapping = { date = "Transaction Date", description = "Transaction Description", amount = { mode = "single", column = "Transaction Amount", negate = false } }
+
+[[profile]]
+id = "builtin:discover"
+name = "Discover card"
+institution = "Discover"
+signature = ["Trans. Date", "Post Date", "Description", "Amount", "Category"]
+mapping = { date = "Trans. Date", description = "Description", category = "Category", amount = { mode = "single", column = "Amount", negate = true } }
+
+[[profile]]
+id = "builtin:citi"
+name = "Citi credit card"
+institution = "Citi"
+signature = ["Status", "Date", "Description", "Debit", "Credit"]
+mapping = { date = "Date", description = "Description", amount = { mode = "debit_credit", debit = "Debit", credit = "Credit" } }
+
+[[profile]]
+id = "builtin:bofa-bank"
+name = "Bank of America checking / savings"
+institution = "Bank of America"
+signature = ["Date", "Description", "Amount", "Running Bal."]
+mapping = { date = "Date", description = "Description", amount = { mode = "single", column = "Amount", negate = false } }
+
+[[profile]]
+id = "builtin:bofa-card"
+name = "Bank of America credit card"
+institution = "Bank of America"
+signature = ["Posted Date", "Reference Number", "Payee", "Address", "Amount"]
+mapping = { date = "Posted Date", description = "Payee", external_id = "Reference Number", amount = { mode = "single", column = "Amount", negate = false } }
+
+[[profile]]
+id = "builtin:apple-card"
+name = "Apple Card"
+institution = "Apple Card"
+signature = ["Transaction Date", "Clearing Date", "Description", "Merchant", "Category", "Type", "Amount (USD)"]
+mapping = { date = "Transaction Date", description = "Description", category = "Category", amount = { mode = "single", column = "Amount (USD)", negate = true } }
+
+[[profile]]
+id = "builtin:us-bank"
+name = "U.S. Bank"
+institution = "U.S. Bank"
+signature = ["Date", "Transaction", "Name", "Memo", "Amount"]
+mapping = { date = "Date", description = "Name", amount = { mode = "single", column = "Amount", negate = false } }
+
+[[profile]]
+id = "builtin:ally"
+name = "Ally Bank"
+institution = "Ally"
+signature = ["Date", "Time", "Amount", "Type", "Description"]
+mapping = { date = "Date", description = "Description", amount = { mode = "single", column = "Amount", negate = false } }
