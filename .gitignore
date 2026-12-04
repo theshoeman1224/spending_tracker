@@ -1,0 +1,139 @@
+# =============================================================================
+# This repo must never contain personal or financial data.
+# Rules are deliberately broad: when in doubt, it's ignored. To add a test
+# fixture, use synthetic data and name it *.fake.<ext> under fixtures/.
+# =============================================================================
+
+# --- Financial documents (statements, exports, scans) -----------------------
+*.csv
+*.tsv
+*.xls
+*.xlsx
+*.xlsm
+*.ods
+*.pdf
+*.ofx
+*.qfx
+*.qif
+*.qbo
+*.iif
+*.mt940
+*.sta
+*.camt
+*.jpg
+*.jpeg
+*.heic
+*.tif
+*.tiff
+*.webp
+*.json.gz
+/statements/
+/downloads/
+/imports/
+/exports/
+/reports/
+/data/
+/private/
+# Sanitized AI exports are still personal financial data
+*report*.md
+*report*.json
+*report*.txt
+*report*.zip
+!README.md
+
+# Synthetic test fixtures are the only exception
+!fixtures/**/*.fake.*
+
+# --- Databases & backups ----------------------------------------------------
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlcipher
+*.bak
+*.backup
+*.dump
+*.sql.gz
+
+# --- Secrets & credentials --------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.keystore
+*.jks
+*.gpg
+*.asc
+id_rsa*
+id_ed25519*
+*secret*.json
+*secret*.toml
+*secret*.yaml
+*secret*.yml
+*secret*.txt
+credentials*.json
+credentials*.toml
+credentials*.txt
+.credentials*
+*.token
+*token*.txt
+*token*.json
+# Bank-aggregator access URLs / tokens
+*simplefin*.txt
+*simplefin*.json
+*plaid*.json
+.netrc
+.npmrc
+.pypirc
+
+# --- Claude / AI assistant settings & context -------------------------------
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json
+AGENTS.md
+.agents/
+.cursor/
+.cursorrules
+.cursorignore
+.windsurf/
+.windsurfrules
+.aider*
+.continue/
+.codeium/
+.copilot/
+.github/copilot-instructions.md
+.gemini/
+GEMINI.md
+.codex/
+.roo/
+.clinerules
+.cline/
+
+# --- Logs (may echo transaction data) ---------------------------------------
+*.log
+logs/
+npm-debug.log*
+
+# --- Build output -----------------------------------------------------------
+/target
+node_modules/
+/ui/.svelte-kit
+/ui/build
+/ui/.output
+/src-tauri/gen/
+vite.config.*.timestamp-*
+
+# --- Editors / OS -----------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

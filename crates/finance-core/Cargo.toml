@@ -1,0 +1,15 @@
+[package]
+name = "finance-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Domain types and pure logic for the spending tracker"
+
+[dependencies]
+chrono.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "finance-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Encrypted SQLite persistence for the spending tracker"
+
+[dependencies]
+finance-core.workspace = true
+chrono.workspace = true
+rusqlite.workspace = true
+rusqlite_migration.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

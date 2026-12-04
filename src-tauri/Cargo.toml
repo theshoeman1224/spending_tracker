@@ -1,0 +1,29 @@
+[package]
+name = "spending-tracker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Local, encrypted personal finance dashboard"
+
+[lib]
+name = "spending_tracker_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+finance-core.workspace = true
+finance-storage.workspace = true
+tauri = { version = "2", features = [] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+getrandom = "0.3"
+keyring = { version = "3", features = [
+    "apple-native",
+    "windows-native",
+    "async-secret-service",
+    "tokio",
+    "crypto-rust",
+] }

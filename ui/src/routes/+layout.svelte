@@ -1,0 +1,69 @@
+<script lang="ts">
+	import './layout.css';
+	import favicon from '#lib/assets/favicon.svg';
+	import { page } from '$app/state';
+	import { inTauri } from '#lib/api.ts';
+	import type { LayoutProps } from './$types';
+
+	let { children }: LayoutProps = $props();
+
+	// Sections arrive milestone by milestone; later ones are listed so the roadmap is visible.
+	const nav = [
+		{ href: '/', label: 'Overview' },
+		{ href: '/accounts', label: 'Accounts' },
+		{ label: 'Transactions', soon: 'M2' },
+		{ label: 'Import', soon: 'M2' },
+		{ label: 'Subscriptions', soon: 'M4' },
+		{ label: 'Loans', soon: 'M4' },
+		{ label: 'AI export', soon: 'M6' }
+	];
+</script>
+
+<svelte:head>
+	<link rel="icon" href={favicon} />
+	<title>Spending Tracker</title>
+</svelte:head>
+
+<div class="flex min-h-screen">
+	<aside
+		class="flex w-52 shrink-0 flex-col border-r border-stone-200 bg-stone-100/60 px-3 py-4 dark:border-stone-800 dark:bg-stone-900/60"
+	>
+		<div class="mb-6 px-2 text-sm font-semibold tracking-tight">Spending Tracker</div>
+		<nav class="flex flex-col gap-0.5 text-sm">
+			{#each nav as item (item.label)}
+				{#if item.href}
+					{@const active =
+						item.href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(item.href)}
+					<a
+						href={item.href}
+						class={[
+							'rounded-md px-2 py-1.5',
+							active
+								? 'bg-white font-medium shadow-xs dark:bg-stone-800'
+								: 'text-stone-700 hover:bg-stone-200/70 dark:text-stone-300 dark:hover:bg-stone-800/70'
+						]}
+						aria-current={active ? 'page' : undefined}>{item.label}</a
+					>
+				{:else}
+					<span
+						class="flex items-center justify-between rounded-md px-2 py-1.5 text-stone-400 dark:text-stone-600"
+						title="Planned for milestone {item.soon?.slice(1)}"
+					>
+						{item.label}
+						<span class="text-[10px] tracking-wide uppercase">{item.soon}</span>
+					</span>
+				{/if}
+			{/each}
+		</nav>
+		{#if !inTauri}
+			<div
+				class="mt-auto rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+			>
+				Browser preview: data lives in memory only and is lost on reload.
+			</div>
+		{/if}
+	</aside>
+	<main class="min-w-0 flex-1 px-8 py-6">
+		{@render children()}
+	</main>
+</div>
