@@ -9,6 +9,8 @@ description = "Domain types and pure logic for the spending tracker"
 chrono.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
+regex.workspace = true
+toml.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

@@ -12,6 +12,7 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
     Migrations::new(vec![
         M::up(include_str!("../migrations/0001_initial.sql")),
         M::up(include_str!("../migrations/0002_imports.sql")),
+        M::up(include_str!("../migrations/0003_categories_rules.sql")),
     ])
 });
 
@@ -91,10 +92,40 @@ mod tests {
         MIGRATIONS.validate().unwrap();
     }
 
+    /// A database last opened by milestone 2 (schema 2, with data) upgrades cleanly and
+    /// its transactions get categorized.
+    #[test]
+    fn upgrades_schema_2_database_with_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("finance.db");
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            conn.pragma_update(None, "key", "k").unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            MIGRATIONS.to_version(&mut conn, 2).unwrap();
+            conn.execute_batch(
+                "INSERT INTO accounts (name, kind, currency, opening_balance_cents, created_at)
+                     VALUES ('Card', 'credit_card', 'USD', 0, 'now');
+                 INSERT INTO transactions (account_id, posted_date, amount_cents, raw_description,
+                     kind, dedupe_hash, created_at)
+                     VALUES (1, '2026-11-01', -1549, 'NETFLIX.COM', 'purchase', 'h1', 'now');",
+            )
+            .unwrap();
+        }
+        let mut db = Database::open_encrypted(&path, "k").unwrap();
+        assert_eq!(db.schema_version().unwrap(), 3);
+        assert!(db.needs_categorization().unwrap());
+        db.apply_rules(&crate::RuleScope::All).unwrap();
+        assert!(!db.needs_categorization().unwrap());
+        let row = db.get_transaction(1).unwrap();
+        assert_eq!(row.category_name.as_deref(), Some("Streaming"));
+        assert_eq!(row.description, "Netflix");
+    }
+
     #[test]
     fn in_memory_db_migrates_and_enforces_foreign_keys() {
         let db = Database::open_in_memory().unwrap();
-        assert_eq!(db.schema_version().unwrap(), 2);
+        assert_eq!(db.schema_version().unwrap(), 3);
         let err = db
             .conn()
             .execute(

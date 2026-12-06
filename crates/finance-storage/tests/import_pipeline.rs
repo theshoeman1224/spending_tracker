@@ -8,7 +8,7 @@ use finance_core::{
     TransactionFilter, TransactionKind,
 };
 use finance_importers::{parse, ParseRequest, ParsedFile};
-use finance_storage::Database;
+use finance_storage::{Database, RuleScope};
 
 fn parse_fixture(name: &str, kind: AccountKind) -> ParsedFile {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -161,4 +161,82 @@ fn import_reimport_overlap_and_merged_views() {
         .unwrap();
     assert_eq!(db.undo_import(overlap.id).unwrap(), 1);
     assert_eq!(single(&db, chase).total_count, 6);
+}
+
+#[test]
+fn categorize_match_transfers_and_summarize() {
+    let mut db = Database::open_in_memory().unwrap();
+    let chase = account(&mut db, "Chase card", AccountKind::CreditCard, 0);
+    let bofa = account(&mut db, "Checking", AccountKind::Checking, 200_000);
+    import(
+        &mut db,
+        chase,
+        "chase_card.fake.csv",
+        AccountKind::CreditCard,
+    );
+    import(
+        &mut db,
+        bofa,
+        "bofa_checking.fake.csv",
+        AccountKind::Checking,
+    );
+
+    db.apply_rules(&RuleScope::All).unwrap();
+    assert_eq!(
+        db.match_transfers().unwrap(),
+        1,
+        "checking autopay ↔ card payment"
+    );
+
+    let all = db
+        .query_transactions(&TransactionFilter {
+            limit: 100,
+            ..Default::default()
+        })
+        .unwrap();
+    let find = |needle: &str| {
+        all.rows
+            .iter()
+            .find(|r| r.raw_description.contains(needle))
+            .unwrap_or_else(|| panic!("{needle}"))
+    };
+    let cat = |needle: &str| find(needle).category_name.clone();
+    assert_eq!(cat("NETFLIX").as_deref(), Some("Streaming"));
+    assert_eq!(find("TRADER JOE").description, "Trader Joe's");
+    assert_eq!(cat("TRADER JOE").as_deref(), Some("Groceries"));
+    assert_eq!(cat("INTEREST CHARGE").as_deref(), Some("Interest charges"));
+    assert_eq!(cat("PAYROLL").as_deref(), Some("Paycheck"));
+    assert_eq!(
+        find("AUTOPAY").transfer_account_label.as_deref(),
+        Some("Chase card")
+    );
+    assert_eq!(
+        find("AUTOPAY").category_id,
+        None,
+        "transfers are not spending"
+    );
+
+    // Transfers hidden: the two payment rows drop out of the merged view.
+    let visible = db
+        .query_transactions(&TransactionFilter {
+            hide_transfers: true,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(visible.total_count, all.total_count - 2);
+
+    let s = db
+        .overview(
+            &TransactionFilter::default(),
+            NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+        )
+        .unwrap();
+    // 15.49 + 64.12×2 + 18.34 interest + 15.40 ATM − 23.99 Amazon return.
+    assert_eq!(s.spending.cents(), 1549 + 6412 * 2 + 1834 + 1540 - 2399);
+    assert_eq!(s.income.cents(), 310_000);
+    // Net worth at 11/30: checking 3,834.60 + card (−15.49 −128.24 +1,250 +23.99 −18.34).
+    assert_eq!(
+        s.net_worth.last().unwrap().value.cents(),
+        383_460 + (-1549 - 6412 * 2 + 125_000 + 2399 - 1834)
+    );
 }

@@ -12,6 +12,7 @@ use finance_importers::{
     builtin_profiles, parse, MappingSource, ParseRequest, ParsedFile, ParsedRow, RowIssue,
     DATE_FORMATS,
 };
+use finance_storage::RuleScope;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -133,6 +134,10 @@ pub struct SaveProfile {
 pub struct ImportResult {
     summary: ImportSummary,
     saved_profile: Option<ImportProfile>,
+    /// New transactions given a merchant name / category.
+    categorized: i64,
+    /// Transfers between the user's accounts matched after this import.
+    transfers_matched: i64,
 }
 
 #[tauri::command]
@@ -189,9 +194,13 @@ pub async fn import_commit(
             rows_skipped: (parsed.skipped.len() + parsed.errors.len()) as i64,
         };
         let summary = db.import_transactions(account_id, &meta, &rows)?;
+        let categorized = db.apply_rules(&RuleScope::Batch(summary.batch_id))?.updated;
+        let transfers_matched = db.match_transfers()?;
         Ok(ImportResult {
             summary,
             saved_profile,
+            categorized,
+            transfers_matched,
         })
     })
 }

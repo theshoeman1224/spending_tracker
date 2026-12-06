@@ -3,6 +3,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::category::{CategorySource, Tag};
 use crate::model::{AccountKind, Id, TransactionKind};
 use crate::money::Money;
 
@@ -35,6 +36,15 @@ pub struct TransactionRow {
     pub notes: Option<String>,
     pub needs_review: bool,
     pub import_batch_id: Option<Id>,
+    pub category_id: Option<Id>,
+    pub category_name: Option<String>,
+    /// The parent category's name, for sub-categories.
+    pub category_group: Option<String>,
+    pub category_source: Option<CategorySource>,
+    /// The other side of a transfer between two of the user's accounts.
+    pub transfer_pair_id: Option<Id>,
+    pub transfer_account_label: Option<String>,
+    pub tags: Vec<Tag>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +92,18 @@ pub struct TransactionFilter {
     pub needs_review: Option<bool>,
     #[serde(default)]
     pub import_batch_id: Option<Id>,
+    /// Categories to include; a parent includes its sub-categories.
+    #[serde(default)]
+    pub category_ids: Vec<Id>,
+    /// Include uncategorized transactions (alone, or alongside `category_ids`).
+    #[serde(default)]
+    pub uncategorized: bool,
+    /// Transactions carrying any of these tags.
+    #[serde(default)]
+    pub tag_ids: Vec<Id>,
+    /// Leave out matched transfers between the user's own accounts.
+    #[serde(default)]
+    pub hide_transfers: bool,
     #[serde(default)]
     pub sort: TransactionSort,
     #[serde(default = "default_limit")]
@@ -107,6 +129,10 @@ impl Default for TransactionFilter {
             search: None,
             needs_review: None,
             import_batch_id: None,
+            category_ids: Vec::new(),
+            uncategorized: false,
+            tag_ids: Vec::new(),
+            hide_transfers: false,
             sort: TransactionSort::default(),
             limit: default_limit(),
             offset: 0,
@@ -134,6 +160,12 @@ pub struct TransactionPatch {
     pub notes: Option<String>,
     #[serde(default)]
     pub needs_review: Option<bool>,
+    /// Set the category by hand (it then survives re-running rules).
+    #[serde(default)]
+    pub category_id: Option<Id>,
+    /// Remove the category (also counts as a manual choice).
+    #[serde(default)]
+    pub clear_category: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,4 +224,56 @@ pub struct ImportBatch {
     pub first_date: Option<NaiveDate>,
     pub last_date: Option<NaiveDate>,
     pub imported_at: DateTime<Utc>,
+}
+
+// ---- Overview analytics ------------------------------------------------------------
+
+/// Spending in one category (or the uncategorized bucket when `id` is `None`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CategoryTotal {
+    pub id: Option<Id>,
+    pub name: String,
+    /// Purchases minus refunds, as a positive amount.
+    pub total: Money,
+    pub count: i64,
+    pub children: Vec<CategoryTotal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonthlyFlow {
+    /// `YYYY-MM`.
+    pub month: String,
+    pub income: Money,
+    pub spending: Money,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MerchantTotal {
+    pub name: String,
+    pub total: Money,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BalancePoint {
+    pub date: NaiveDate,
+    pub value: Money,
+}
+
+/// Everything the Overview page shows, computed for one filter.
+///
+/// *Spending* = purchases, withdrawals, fees, interest charges and other outflows,
+/// minus refunds. *Income* = deposits and interest earned. Matched transfers between
+/// the user's own accounts and card payments count as neither.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OverviewSummary {
+    pub income: Money,
+    pub spending: Money,
+    pub net: Money,
+    pub transaction_count: i64,
+    pub by_category: Vec<CategoryTotal>,
+    pub monthly: Vec<MonthlyFlow>,
+    pub top_merchants: Vec<MerchantTotal>,
+    /// Month-end net worth of the selected accounts, ending at the range end.
+    pub net_worth: Vec<BalancePoint>,
 }

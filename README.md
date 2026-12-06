@@ -10,8 +10,8 @@ Your data stays on your machine. The app opens no network ports and loads no rem
 |---|---|---|
 | 1 | Workspace, encrypted DB + migrations, accounts CRUD, app shell | **done** |
 | 2 | CSV/XLSX import (profiles, column mapping, dedupe), transactions table + global filters | **done** |
-| 3 | Rules/categories/tags, transfer matching, overview charts | next |
-| 4 | Subscription detection, loans (amortization + payment matching) | |
+| 3 | Rules/categories/tags, transfer matching, overview charts | **done** |
+| 4 | Subscription detection, loans (amortization + payment matching) | next |
 | 5 | PDF statement importers | |
 | 6 | Sanitized AI export (aliasing, masking, preview, leak scan) | |
 | 7 | SimpleFIN bank sync (Plaid optional) | |
@@ -19,7 +19,8 @@ Your data stays on your machine. The app opens no network ports and loads no rem
 ## Layout
 
 ```
-crates/finance-core     domain types, Money (i64 cents), pure logic (no I/O)
+crates/finance-core     domain types, Money (i64 cents), categorizer + merchant list
+                        (data/merchants.toml), pure logic (no I/O)
 crates/finance-importers CSV/TSV/Excel parsing, bank profiles (profiles/us_banks.toml), dedupe
 crates/finance-storage  SQLCipher database, migrations (migrations/*.sql), repositories
 src-tauri               desktop shell: keychain, IPC commands (src/commands.rs)
@@ -38,6 +39,14 @@ ui                      SvelteKit 3 + Svelte 5 + Tailwind 4 static SPA
 Card exports differ on signs: some show purchases as positive numbers. After import, money out is always negative. If the preview shows it the wrong way round, tick "Flip signs".
 
 Test fixtures in `fixtures/` are synthetic and must be named `*.fake.csv`. `.gitignore` blocks every other CSV.
+
+## Categories, rules and transfers
+
+Each import is categorized as it lands. Your rules on **Categories & rules** go first. After them comes a built-in list of well-known merchants (`crates/finance-core/data/merchants.toml`), and last the bank's own category. Descriptions are also cleaned into merchant names, so `SQ *BLUE BOTTLE 0042 OAKLAND CA` becomes "Blue Bottle".
+
+- **Changing a category by hand** on a transaction sticks: re-running rules never overwrites it. The app then offers to create a rule for that merchant.
+- **Transfers between your own accounts** are matched automatically and kept out of spending and income totals. A match is the same amount out of one account and into another within 5 days, where at least one side is a payment or transfer. A card payment from checking is the common case. "Hide transfers" in the filter bar removes both sides. Unpairing a match is permanent for those two transactions.
+- **Spending** counts purchases, withdrawals, fees, interest charges and other outflows, minus refunds. **Income** counts deposits and interest earned.
 
 ## Getting started
 

@@ -1,0 +1,296 @@
+# Built-in merchant dictionary: canonical names and default categories for common US
+# merchants. `match` entries are matched as whole words against the uppercased
+# description; the first entry that matches wins, so specific entries come first
+# (UBER EATS before UBER). `category` must be a seeded category name. `direction`
+# limits a match to money "in" or "out".
+#
+# User rules always take priority over this list.
+
+# --- Food ---
+[[merchant]]
+name = "Uber Eats"
+match = ["UBER EATS", "UBEREATS"]
+category = "Restaurants & takeout"
+[[merchant]]
+name = "DoorDash"
+match = ["DOORDASH", "DD DOORDASH"]
+category = "Restaurants & takeout"
+[[merchant]]
+name = "Grubhub"
+match = ["GRUBHUB"]
+category = "Restaurants & takeout"
+[[merchant]]
+name = "Starbucks"
+match = ["STARBUCKS"]
+category = "Coffee"
+[[merchant]]
+name = "Dunkin'"
+match = ["DUNKIN"]
+category = "Coffee"
+[[merchant]]
+name = "McDonald's"
+match = ["MCDONALD'S", "MCDONALDS"]
+category = "Restaurants & takeout"
+[[merchant]]
+name = "Chipotle"
+match = ["CHIPOTLE"]
+category = "Restaurants & takeout"
+[[merchant]]
+name = "Chick-fil-A"
+match = ["CHICK-FIL-A", "CHICK FIL A"]
+category = "Restaurants & takeout"
+[[merchant]]
+name = "Trader Joe's"
+match = ["TRADER JOE", "TRADER JOE'S", "TRADER JOES"]
+category = "Groceries"
+[[merchant]]
+name = "Whole Foods"
+match = ["WHOLE FOODS", "WHOLEFDS", "WFM"]
+category = "Groceries"
+[[merchant]]
+name = "Safeway"
+match = ["SAFEWAY"]
+category = "Groceries"
+[[merchant]]
+name = "Kroger"
+match = ["KROGER"]
+category = "Groceries"
+[[merchant]]
+name = "Publix"
+match = ["PUBLIX"]
+category = "Groceries"
+[[merchant]]
+name = "Aldi"
+match = ["ALDI"]
+category = "Groceries"
+[[merchant]]
+name = "Wegmans"
+match = ["WEGMANS"]
+category = "Groceries"
+[[merchant]]
+name = "H-E-B"
+match = ["H-E-B", "HEB"]
+category = "Groceries"
+[[merchant]]
+name = "Costco"
+match = ["COSTCO"]
+category = "Groceries"
+[[merchant]]
+name = "Instacart"
+match = ["INSTACART"]
+category = "Groceries"
+
+# --- Transport ---
+[[merchant]]
+name = "Uber"
+match = ["UBER"]
+category = "Rideshare & taxi"
+[[merchant]]
+name = "Lyft"
+match = ["LYFT"]
+category = "Rideshare & taxi"
+[[merchant]]
+name = "Shell"
+match = ["SHELL OIL", "SHELL SERVICE", "SHELL"]
+category = "Gas & fuel"
+[[merchant]]
+name = "Chevron"
+match = ["CHEVRON"]
+category = "Gas & fuel"
+[[merchant]]
+name = "ExxonMobil"
+match = ["EXXON", "EXXONMOBIL", "MOBIL"]
+category = "Gas & fuel"
+[[merchant]]
+name = "BP"
+match = ["BP"]
+category = "Gas & fuel"
+[[merchant]]
+name = "Arco"
+match = ["ARCO", "AMPM"]
+category = "Gas & fuel"
+[[merchant]]
+name = "Sunoco"
+match = ["SUNOCO"]
+category = "Gas & fuel"
+[[merchant]]
+name = "Wawa"
+match = ["WAWA"]
+category = "Gas & fuel"
+
+# --- Shopping ---
+[[merchant]]
+name = "Amazon"
+match = ["AMAZON", "AMZN", "AMZN MKTP", "AMAZON.COM", "AMAZON MKTPL"]
+category = "General merchandise"
+[[merchant]]
+name = "Walmart"
+match = ["WALMART", "WAL-MART", "WM SUPERCENTER"]
+category = "General merchandise"
+[[merchant]]
+name = "Target"
+match = ["TARGET"]
+category = "General merchandise"
+[[merchant]]
+name = "Best Buy"
+match = ["BEST BUY", "BESTBUY"]
+category = "Electronics"
+[[merchant]]
+name = "Home Depot"
+match = ["HOME DEPOT", "THE HOME DEPOT"]
+category = "Home & garden"
+[[merchant]]
+name = "Lowe's"
+match = ["LOWE'S", "LOWES"]
+category = "Home & garden"
+[[merchant]]
+name = "IKEA"
+match = ["IKEA"]
+category = "Home & garden"
+[[merchant]]
+name = "eBay"
+match = ["EBAY"]
+category = "General merchandise"
+[[merchant]]
+name = "Etsy"
+match = ["ETSY"]
+category = "General merchandise"
+
+# --- Subscriptions & bills ---
+[[merchant]]
+name = "Netflix"
+match = ["NETFLIX", "NETFLIX.COM"]
+category = "Streaming"
+[[merchant]]
+name = "Spotify"
+match = ["SPOTIFY"]
+category = "Streaming"
+[[merchant]]
+name = "Hulu"
+match = ["HULU"]
+category = "Streaming"
+[[merchant]]
+name = "Disney+"
+match = ["DISNEY PLUS", "DISNEYPLUS", "DISNEY+"]
+category = "Streaming"
+[[merchant]]
+name = "Max"
+match = ["HBO MAX", "MAX.COM"]
+category = "Streaming"
+[[merchant]]
+name = "YouTube"
+match = ["YOUTUBE", "YOUTUBEPREMIUM", "GOOGLE YOUTUBE"]
+category = "Streaming"
+[[merchant]]
+name = "Apple"
+match = ["APPLE.COM/BILL", "APPLE.COM BILL", "ITUNES"]
+category = "Software & apps"
+[[merchant]]
+name = "Google"
+match = ["GOOGLE STORAGE", "GOOGLE ONE", "GOOGLE *GOOGLE", "GOOGLE PLAY"]
+category = "Software & apps"
+[[merchant]]
+name = "Microsoft"
+match = ["MICROSOFT", "MSFT"]
+category = "Software & apps"
+[[merchant]]
+name = "Adobe"
+match = ["ADOBE"]
+category = "Software & apps"
+[[merchant]]
+name = "Amazon Prime"
+match = ["AMAZON PRIME", "PRIME VIDEO", "AMZN PRIME"]
+category = "Memberships"
+[[merchant]]
+name = "Comcast Xfinity"
+match = ["COMCAST", "XFINITY"]
+category = "Phone & internet"
+[[merchant]]
+name = "Verizon"
+match = ["VERIZON", "VZWRLSS"]
+category = "Phone & internet"
+[[merchant]]
+name = "AT&T"
+match = ["AT&T", "ATT"]
+category = "Phone & internet"
+[[merchant]]
+name = "T-Mobile"
+match = ["T-MOBILE", "TMOBILE"]
+category = "Phone & internet"
+[[merchant]]
+name = "Spectrum"
+match = ["SPECTRUM"]
+category = "Phone & internet"
+
+# --- Health ---
+[[merchant]]
+name = "CVS"
+match = ["CVS", "CVS/PHARMACY", "CVS PHARMACY"]
+category = "Pharmacy"
+[[merchant]]
+name = "Walgreens"
+match = ["WALGREENS"]
+category = "Pharmacy"
+[[merchant]]
+name = "Planet Fitness"
+match = ["PLANET FITNESS", "PLANET FIT"]
+category = "Fitness"
+
+# --- Travel ---
+[[merchant]]
+name = "Delta Air Lines"
+match = ["DELTA AIR", "DELTA AIR LINES"]
+category = "Flights"
+[[merchant]]
+name = "United Airlines"
+match = ["UNITED AIRLINES", "UNITED AIR"]
+category = "Flights"
+[[merchant]]
+name = "American Airlines"
+match = ["AMERICAN AIRLINES", "AMERICAN AIR", "AA.COM"]
+category = "Flights"
+[[merchant]]
+name = "Southwest Airlines"
+match = ["SOUTHWEST AIR", "SOUTHWES"]
+category = "Flights"
+[[merchant]]
+name = "JetBlue"
+match = ["JETBLUE"]
+category = "Flights"
+[[merchant]]
+name = "Airbnb"
+match = ["AIRBNB"]
+category = "Lodging"
+[[merchant]]
+name = "Marriott"
+match = ["MARRIOTT"]
+category = "Lodging"
+[[merchant]]
+name = "Hilton"
+match = ["HILTON"]
+category = "Lodging"
+[[merchant]]
+name = "Hyatt"
+match = ["HYATT"]
+category = "Lodging"
+
+# --- Insurance ---
+[[merchant]]
+name = "GEICO"
+match = ["GEICO"]
+category = "Insurance"
+[[merchant]]
+name = "State Farm"
+match = ["STATE FARM"]
+category = "Insurance"
+[[merchant]]
+name = "Progressive"
+match = ["PROGRESSIVE"]
+category = "Insurance"
+
+# --- Income ---
+[[merchant]]
+name = "Payroll"
+match = ["PAYROLL", "DIRECT DEP", "DIR DEP", "DIRECTDEP"]
+category = "Paycheck"
+direction = "inflow"

@@ -1,5 +1,6 @@
 //! Tauri desktop shell: opens the encrypted database and exposes it to the UI.
 
+mod category_commands;
 mod commands;
 mod import_commands;
 mod keystore;
@@ -7,7 +8,7 @@ mod keystore;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use finance_storage::Database;
+use finance_storage::{Database, RuleScope};
 use tauri::Manager;
 
 pub struct AppState {
@@ -19,7 +20,14 @@ pub struct AppState {
 
 fn open_database(path: &Path) -> Result<Database, String> {
     let key = keystore::database_key(path.exists()).map_err(|e| e.to_string())?;
-    Database::open_encrypted(path, &key).map_err(|e| e.to_string())
+    let mut db = Database::open_encrypted(path, &key).map_err(|e| e.to_string())?;
+    // Transactions imported before categorization existed get merchants, categories
+    // and transfer matches once.
+    if db.needs_categorization().map_err(|e| e.to_string())? {
+        db.apply_rules(&RuleScope::All).map_err(|e| e.to_string())?;
+        db.match_transfers().map_err(|e| e.to_string())?;
+    }
+    Ok(db)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -54,6 +62,21 @@ pub fn run() {
             import_commands::list_transactions,
             import_commands::update_transaction,
             import_commands::delete_transaction,
+            category_commands::list_categories,
+            category_commands::create_category,
+            category_commands::update_category,
+            category_commands::delete_category,
+            category_commands::list_tags,
+            category_commands::create_tag,
+            category_commands::delete_tag,
+            category_commands::set_transaction_tags,
+            category_commands::list_rules,
+            category_commands::save_rule,
+            category_commands::delete_rule,
+            category_commands::preview_rule,
+            category_commands::apply_rules,
+            category_commands::unpair_transfer,
+            category_commands::overview,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

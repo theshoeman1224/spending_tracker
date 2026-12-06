@@ -8,6 +8,8 @@ import type {
 	Account,
 	AccountInput,
 	AppInfo,
+	Category,
+	CategoryInput,
 	ColumnMapping,
 	Id,
 	ImportBatch,
@@ -15,6 +17,11 @@ import type {
 	ImportProfile,
 	ImportResult,
 	Institution,
+	OverviewSummary,
+	RecategorizeResult,
+	Rule,
+	RuleInput,
+	Tag,
 	TransactionFilter,
 	TransactionPage,
 	TransactionPatch,
@@ -58,6 +65,24 @@ export interface Api {
 	listTransactions(filter: TransactionFilter): Promise<TransactionPage>;
 	updateTransaction(id: Id, patch: TransactionPatch): Promise<TransactionRow>;
 	deleteTransaction(id: Id): Promise<void>;
+
+	listCategories(): Promise<Category[]>;
+	createCategory(input: CategoryInput): Promise<Category>;
+	updateCategory(id: Id, input: CategoryInput): Promise<Category>;
+	deleteCategory(id: Id): Promise<void>;
+	listTags(): Promise<Tag[]>;
+	createTag(name: string): Promise<Tag>;
+	deleteTag(id: Id): Promise<void>;
+	setTransactionTags(id: Id, tagIds: Id[]): Promise<void>;
+	listRules(): Promise<Rule[]>;
+	saveRule(id: Id | null, input: RuleInput): Promise<Rule>;
+	deleteRule(id: Id): Promise<void>;
+	/** How many stored transactions a draft rule matches. */
+	previewRule(input: RuleInput): Promise<number>;
+	/** Re-run rules over everything (manual choices kept) and match transfers. */
+	applyRules(): Promise<RecategorizeResult>;
+	unpairTransfer(id: Id): Promise<void>;
+	overview(filter: TransactionFilter): Promise<OverviewSummary>;
 }
 
 export interface ImportRequest {
@@ -88,11 +113,27 @@ const tauriApi: Api = {
 
 	listTransactions: (filter) => call('list_transactions', { filter }),
 	updateTransaction: (id, patch) => call('update_transaction', { id, patch }),
-	deleteTransaction: (id) => call('delete_transaction', { id })
+	deleteTransaction: (id) => call('delete_transaction', { id }),
+
+	listCategories: () => call('list_categories'),
+	createCategory: (input) => call('create_category', { input }),
+	updateCategory: (id, input) => call('update_category', { id, input }),
+	deleteCategory: (id) => call('delete_category', { id }),
+	listTags: () => call('list_tags'),
+	createTag: (name) => call('create_tag', { name }),
+	deleteTag: (id) => call('delete_tag', { id }),
+	setTransactionTags: (id, tagIds) => call('set_transaction_tags', { id, tagIds }),
+	listRules: () => call('list_rules'),
+	saveRule: (id, input) => call('save_rule', { id, input }),
+	deleteRule: (id) => call('delete_rule', { id }),
+	previewRule: (input) => call('preview_rule', { input }),
+	applyRules: () => call('apply_rules'),
+	unpairTransfer: (id) => call('unpair_transfer', { id }),
+	overview: (filter) => call('overview', { filter })
 };
 
 async function desktopOnly(): Promise<never> {
-	throw new Error('Statement import runs in the desktop app (`just dev`), not the browser preview.');
+	throw new Error('This runs in the desktop app (`just dev`), not the browser preview.');
 }
 
 function previewApi(): Api {
@@ -110,7 +151,8 @@ function previewApi(): Api {
 	};
 	const build = (id: Id, input: AccountInput, prev?: Account): Account => {
 		if (!input.name.trim()) throw new Error('account name is required');
-		if (input.last4 && !/^\d{4}$/.test(input.last4)) throw new Error('last4 must be exactly 4 digits');
+		if (input.last4 && !/^\d{4}$/.test(input.last4))
+			throw new Error('last4 must be exactly 4 digits');
 		const institution_id = institutionFor(input);
 		return {
 			...input,
@@ -168,9 +210,40 @@ function previewApi(): Api {
 		listImportProfiles: async () => [],
 		deleteImportProfile: desktopOnly,
 
-		listTransactions: async () => ({ rows: [], total_count: 0, inflow: 0, outflow: 0, net: 0 }),
+		listTransactions: async () => ({
+			rows: [],
+			total_count: 0,
+			inflow: 0,
+			outflow: 0,
+			net: 0
+		}),
 		updateTransaction: desktopOnly,
-		deleteTransaction: desktopOnly
+		deleteTransaction: desktopOnly,
+
+		listCategories: async () => [],
+		createCategory: desktopOnly,
+		updateCategory: desktopOnly,
+		deleteCategory: desktopOnly,
+		listTags: async () => [],
+		createTag: desktopOnly,
+		deleteTag: desktopOnly,
+		setTransactionTags: desktopOnly,
+		listRules: async () => [],
+		saveRule: desktopOnly,
+		deleteRule: desktopOnly,
+		previewRule: async () => 0,
+		applyRules: desktopOnly,
+		unpairTransfer: desktopOnly,
+		overview: async () => ({
+			income: 0,
+			spending: 0,
+			net: 0,
+			transaction_count: 0,
+			by_category: [],
+			monthly: [],
+			top_merchants: [],
+			net_worth: []
+		})
 	};
 }
 

@@ -2,10 +2,12 @@
 //! and undoing an import.
 
 use chrono::{NaiveDate, Utc};
+use std::collections::HashMap;
+
 use finance_core::{
-    AccountKind, Direction, Id, ImportBatch, ImportMeta, ImportSummary, Money, NewTransaction,
-    TransactionFilter, TransactionKind, TransactionPage, TransactionPatch, TransactionRow,
-    TransactionSort,
+    AccountKind, CategorySource, Direction, Id, ImportBatch, ImportMeta, ImportSummary, Money,
+    NewTransaction, Tag, TransactionFilter, TransactionKind, TransactionPage, TransactionPatch,
+    TransactionRow, TransactionSort,
 };
 use rusqlite::types::Value;
 use rusqlite::{params, params_from_iter, OptionalExtension, Row};
@@ -16,9 +18,15 @@ use crate::error::{StorageError, StorageResult};
 const ROW_SELECT: &str = "
     SELECT t.id, t.account_id, COALESCE(a.alias, a.name), a.kind, t.posted_date,
            t.amount_cents, COALESCE(t.clean_description, t.raw_description), t.raw_description,
-           t.kind, t.bank_category, t.notes, t.needs_review, t.import_batch_id
+           t.kind, t.bank_category, t.notes, t.needs_review, t.import_batch_id,
+           t.category_id, c.name, pc.name, t.category_source, t.transfer_pair_id,
+           COALESCE(pa.alias, pa.name)
     FROM transactions t
-    JOIN accounts a ON a.id = t.account_id";
+    JOIN accounts a ON a.id = t.account_id
+    LEFT JOIN categories c ON c.id = t.category_id
+    LEFT JOIN categories pc ON pc.id = c.parent_id
+    LEFT JOIN transactions pt ON pt.id = t.transfer_pair_id
+    LEFT JOIN accounts pa ON pa.id = pt.account_id";
 
 struct RawRow {
     id: Id,
@@ -34,6 +42,12 @@ struct RawRow {
     notes: Option<String>,
     needs_review: bool,
     import_batch_id: Option<Id>,
+    category_id: Option<Id>,
+    category_name: Option<String>,
+    category_group: Option<String>,
+    category_source: Option<String>,
+    transfer_pair_id: Option<Id>,
+    transfer_account_label: Option<String>,
 }
 
 impl RawRow {
@@ -52,6 +66,12 @@ impl RawRow {
             notes: r.get(10)?,
             needs_review: r.get(11)?,
             import_batch_id: r.get(12)?,
+            category_id: r.get(13)?,
+            category_name: r.get(14)?,
+            category_group: r.get(15)?,
+            category_source: r.get(16)?,
+            transfer_pair_id: r.get(17)?,
+            transfer_account_label: r.get(18)?,
         })
     }
 
@@ -70,12 +90,22 @@ impl RawRow {
             notes: self.notes,
             needs_review: self.needs_review,
             import_batch_id: self.import_batch_id,
+            category_id: self.category_id,
+            category_name: self.category_name,
+            category_group: self.category_group,
+            category_source: self
+                .category_source
+                .map(|s| s.parse::<CategorySource>())
+                .transpose()?,
+            transfer_pair_id: self.transfer_pair_id,
+            transfer_account_label: self.transfer_account_label,
+            tags: Vec::new(),
         })
     }
 }
 
 /// `WHERE` clause and parameters for a filter (paging and sorting excluded).
-fn where_clause(f: &TransactionFilter) -> (String, Vec<Value>) {
+pub(crate) fn where_clause(f: &TransactionFilter) -> (String, Vec<Value>) {
     let mut clauses: Vec<String> = Vec::new();
     let mut params: Vec<Value> = Vec::new();
     let mut push = |clause: String, values: Vec<Value>| {
@@ -150,6 +180,36 @@ fn where_clause(f: &TransactionFilter) -> (String, Vec<Value>) {
     }
     if let Some(batch) = f.import_batch_id {
         push("t.import_batch_id = ?".into(), vec![Value::Integer(batch)]);
+    }
+    if !f.category_ids.is_empty() || f.uncategorized {
+        let mut parts = Vec::new();
+        let mut values = Vec::new();
+        if !f.category_ids.is_empty() {
+            let marks = vec!["?"; f.category_ids.len()].join(",");
+            parts.push(format!(
+                "t.category_id IN (SELECT id FROM categories WHERE id IN ({marks}) OR parent_id IN ({marks}))"
+            ));
+            let ids = f.category_ids.iter().map(|id| Value::Integer(*id));
+            values.extend(ids.clone());
+            values.extend(ids);
+        }
+        if f.uncategorized {
+            parts.push("t.category_id IS NULL".into());
+        }
+        push(format!("({})", parts.join(" OR ")), values);
+    }
+    if !f.tag_ids.is_empty() {
+        let marks = vec!["?"; f.tag_ids.len()].join(",");
+        push(
+            format!(
+                "EXISTS (SELECT 1 FROM transaction_tags tt
+                         WHERE tt.transaction_id = t.id AND tt.tag_id IN ({marks}))"
+            ),
+            f.tag_ids.iter().map(|id| Value::Integer(*id)).collect(),
+        );
+    }
+    if f.hide_transfers {
+        push("t.transfer_pair_id IS NULL".into(), vec![]);
     }
 
     let sql = if clauses.is_empty() {
@@ -274,10 +334,11 @@ impl Database {
         let mut stmt = self.conn().prepare(&format!(
             "{ROW_SELECT} {where_sql} ORDER BY {order} LIMIT ? OFFSET ?"
         ))?;
-        let rows = stmt
+        let mut rows = stmt
             .query_map(params_from_iter(page_params.iter()), RawRow::from_row)?
             .map(|r| r?.into_row())
             .collect::<StorageResult<Vec<_>>>()?;
+        self.attach_tags(&mut rows)?;
 
         Ok(TransactionPage {
             rows,
@@ -288,8 +349,40 @@ impl Database {
         })
     }
 
+    /// Fill in `tags` for a page of rows with one query.
+    fn attach_tags(&self, rows: &mut [TransactionRow]) -> StorageResult<()> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let marks = vec!["?"; rows.len()].join(",");
+        let mut stmt = self.conn().prepare(&format!(
+            "SELECT tt.transaction_id, g.id, g.name FROM transaction_tags tt
+             JOIN tags g ON g.id = tt.tag_id
+             WHERE tt.transaction_id IN ({marks}) ORDER BY g.name COLLATE NOCASE"
+        ))?;
+        let mut by_tx: HashMap<Id, Vec<Tag>> = HashMap::new();
+        let found = stmt.query_map(params_from_iter(rows.iter().map(|r| r.id)), |r| {
+            Ok((
+                r.get::<_, Id>(0)?,
+                Tag {
+                    id: r.get(1)?,
+                    name: r.get(2)?,
+                },
+            ))
+        })?;
+        for row in found {
+            let (tx, tag) = row?;
+            by_tx.entry(tx).or_default().push(tag);
+        }
+        for r in rows {
+            r.tags = by_tx.remove(&r.id).unwrap_or_default();
+        }
+        Ok(())
+    }
+
     pub fn get_transaction(&self, id: Id) -> StorageResult<TransactionRow> {
-        self.conn()
+        let mut row = self
+            .conn()
             .query_row(
                 &format!("{ROW_SELECT} WHERE t.id = ?1"),
                 [id],
@@ -300,7 +393,9 @@ impl Database {
                 entity: "transaction",
                 id,
             })?
-            .into_row()
+            .into_row()?;
+        self.attach_tags(std::slice::from_mut(&mut row))?;
+        Ok(row)
     }
 
     pub fn update_transaction(
@@ -309,16 +404,27 @@ impl Database {
         patch: &TransactionPatch,
     ) -> StorageResult<TransactionRow> {
         let notes = patch.notes.as_ref().map(|n| n.trim().to_string());
+        // A hand-set type or category is marked manual so re-running rules keeps it.
+        let set_category = patch.category_id.is_some() || patch.clear_category;
         let changed = self.conn().execute(
             "UPDATE transactions SET
                  kind = COALESCE(?1, kind),
+                 kind_manual = CASE WHEN ?1 IS NULL THEN kind_manual ELSE 1 END,
                  notes = CASE WHEN ?2 IS NULL THEN notes ELSE NULLIF(?2, '') END,
-                 needs_review = COALESCE(?3, needs_review)
-             WHERE id = ?4",
+                 needs_review = COALESCE(?3, needs_review),
+                 category_id = CASE WHEN ?4 THEN ?5 ELSE category_id END,
+                 category_source = CASE WHEN ?4 THEN 'manual' ELSE category_source END
+             WHERE id = ?6",
             params![
                 patch.kind.map(TransactionKind::as_str),
                 notes,
                 patch.needs_review,
+                set_category,
+                if patch.clear_category {
+                    None
+                } else {
+                    patch.category_id
+                },
                 id
             ],
         )?;
@@ -714,6 +820,7 @@ mod tests {
                     kind: Some(TransactionKind::Transfer),
                     notes: Some("  card payoff ".into()),
                     needs_review: Some(true),
+                    ..Default::default()
                 },
             )
             .unwrap();

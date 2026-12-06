@@ -110,6 +110,15 @@ export interface TransactionRow {
 	notes: string | null;
 	needs_review: boolean;
 	import_batch_id: Id | null;
+	category_id: Id | null;
+	category_name: string | null;
+	/** Parent category name, for sub-categories. */
+	category_group: string | null;
+	category_source: CategorySource | null;
+	/** The other side of a transfer between two of the user's accounts. */
+	transfer_pair_id: Id | null;
+	transfer_account_label: string | null;
+	tags: Tag[];
 }
 
 export type Direction = 'inflow' | 'outflow';
@@ -126,6 +135,10 @@ export interface TransactionFilter {
 	search: string | null;
 	needs_review: boolean | null;
 	import_batch_id: Id | null;
+	category_ids: Id[];
+	uncategorized: boolean;
+	tag_ids: Id[];
+	hide_transfers: boolean;
 	sort: TransactionSort;
 	limit: number;
 	offset: number;
@@ -143,6 +156,8 @@ export interface TransactionPatch {
 	kind?: TransactionKind;
 	notes?: string;
 	needs_review?: boolean;
+	category_id?: Id;
+	clear_category?: boolean;
 }
 
 // ---- Import -------------------------------------------------------------------------
@@ -227,4 +242,109 @@ export interface ImportPreview {
 export interface ImportResult {
 	summary: { batch_id: Id; inserted: number; duplicates: number };
 	saved_profile: ImportProfile | null;
+	categorized: number;
+	transfers_matched: number;
+}
+
+// ---- Categories, tags, rules --------------------------------------------------------
+
+export type CategorySource = 'manual' | 'rule' | 'kind' | 'merchant' | 'bank';
+
+export const CATEGORY_SOURCE_LABELS: Record<CategorySource, string> = {
+	manual: 'Set by you',
+	rule: 'From a rule',
+	kind: 'From the transaction type',
+	merchant: 'Known merchant',
+	bank: "From the bank's category"
+};
+
+export interface Category {
+	id: Id;
+	parent_id: Id | null;
+	name: string;
+	is_income: boolean;
+}
+
+export interface CategoryInput {
+	parent_id: Id | null;
+	name: string;
+	is_income: boolean;
+}
+
+export interface Tag {
+	id: Id;
+	name: string;
+}
+
+export const MATCH_MODES = ['contains', 'starts_with', 'equals', 'regex'] as const;
+export type MatchMode = (typeof MATCH_MODES)[number];
+export const MATCH_MODE_LABELS: Record<MatchMode, string> = {
+	contains: 'contains',
+	starts_with: 'starts with',
+	equals: 'equals',
+	regex: 'matches regex'
+};
+
+export interface RuleInput {
+	name: string | null;
+	priority: number;
+	enabled: boolean;
+	match_text: string;
+	match_mode: MatchMode;
+	account_id: Id | null;
+	direction: Direction | null;
+	min_amount: Cents | null;
+	max_amount: Cents | null;
+	set_category_id: Id | null;
+	set_kind: TransactionKind | null;
+	set_merchant: string | null;
+	add_tag_id: Id | null;
+}
+
+export interface Rule extends RuleInput {
+	id: Id;
+}
+
+export interface RecategorizeResult {
+	examined: number;
+	updated: number;
+	transfers_matched: number;
+}
+
+// ---- Overview -----------------------------------------------------------------------
+
+export interface CategoryTotal {
+	id: Id | null;
+	name: string;
+	total: Cents;
+	count: number;
+	children: CategoryTotal[];
+}
+
+export interface MonthlyFlow {
+	month: string; // YYYY-MM
+	income: Cents;
+	spending: Cents;
+}
+
+export interface MerchantTotal {
+	name: string;
+	total: Cents;
+	count: number;
+}
+
+export interface BalancePoint {
+	date: string;
+	value: Cents;
+}
+
+export interface OverviewSummary {
+	income: Cents;
+	spending: Cents;
+	net: Cents;
+	transaction_count: number;
+	by_category: CategoryTotal[];
+	monthly: MonthlyFlow[];
+	top_merchants: MerchantTotal[];
+	net_worth: BalancePoint[];
 }

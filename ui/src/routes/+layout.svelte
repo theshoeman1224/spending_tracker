@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { inTauri } from '#lib/api.ts';
 	import { filters, saveFilters } from '#lib/filters.svelte.ts';
+	import { refreshLookups } from '#lib/lookups.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -14,12 +15,18 @@
 		saveFilters();
 	});
 
+	// Categories and tags feed the filter bar on every page.
+	$effect(() => {
+		refreshLookups().catch(() => {});
+	});
+
 	// Sections arrive milestone by milestone; later ones are listed so the roadmap is visible.
 	const nav = [
 		{ href: '/', label: 'Overview' },
 		{ href: '/accounts', label: 'Accounts' },
 		{ href: '/transactions', label: 'Transactions' },
 		{ href: '/import', label: 'Import' },
+		{ href: '/categories', label: 'Categories & rules' },
 		{ label: 'Subscriptions', soon: 'M4' },
 		{ label: 'Loans', soon: 'M4' },
 		{ label: 'AI export', soon: 'M6' }

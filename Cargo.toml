@@ -25,4 +25,5 @@ csv = "1"
 calamine = { version = "0.39", features = ["dates"] }
 sha2 = "0.11"
 toml = "1"
+regex = "1"
 rust_xlsxwriter = "0.105"

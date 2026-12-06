@@ -28,6 +28,11 @@ export interface FilterState {
 	maxAmount: string;
 	search: string;
 	needsReview: boolean;
+	categoryIds: Id[];
+	uncategorized: boolean;
+	tagIds: Id[];
+	/** Hide matched transfers between your own accounts (card payments, savings moves). */
+	hideTransfers: boolean;
 }
 
 export function defaultFilters(): FilterState {
@@ -41,7 +46,11 @@ export function defaultFilters(): FilterState {
 		minAmount: '',
 		maxAmount: '',
 		search: '',
-		needsReview: false
+		needsReview: false,
+		categoryIds: [],
+		uncategorized: false,
+		tagIds: [],
+		hideTransfers: true
 	};
 }
 
@@ -66,7 +75,10 @@ export function dateRange(
 		case 'this_month':
 			return { from: isoDate(new Date(y, m, 1)), to: null };
 		case 'last_month':
-			return { from: isoDate(new Date(y, m - 1, 1)), to: isoDate(new Date(y, m, 0)) };
+			return {
+				from: isoDate(new Date(y, m - 1, 1)),
+				to: isoDate(new Date(y, m, 0))
+			};
 		case 'last_30':
 			return { from: daysAgo(29), to: null };
 		case 'last_90':
@@ -74,7 +86,10 @@ export function dateRange(
 		case 'ytd':
 			return { from: isoDate(new Date(y, 0, 1)), to: null };
 		case 'last_year':
-			return { from: isoDate(new Date(y - 1, 0, 1)), to: isoDate(new Date(y - 1, 11, 31)) };
+			return {
+				from: isoDate(new Date(y - 1, 0, 1)),
+				to: isoDate(new Date(y - 1, 11, 31))
+			};
 		case 'custom':
 			return { from: custom.from || null, to: custom.to || null };
 	}
@@ -99,7 +114,11 @@ export function toQuery(
 		min_amount: amount(f.minAmount),
 		max_amount: amount(f.maxAmount),
 		search: f.search.trim() || null,
-		needs_review: f.needsReview ? true : null
+		needs_review: f.needsReview ? true : null,
+		category_ids: [...f.categoryIds],
+		uncategorized: f.uncategorized,
+		tag_ids: [...f.tagIds],
+		hide_transfers: f.hideTransfers
 	};
 }
 
@@ -114,6 +133,9 @@ export function activeCount(f: FilterState): number {
 		f.minAmount.trim() !== '',
 		f.maxAmount.trim() !== '',
 		f.search.trim() !== '',
-		f.needsReview
+		f.needsReview,
+		f.categoryIds.length > 0 || f.uncategorized,
+		f.tagIds.length > 0,
+		f.hideTransfers !== d.hideTransfers
 	].filter(Boolean).length;
 }

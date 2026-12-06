@@ -3,6 +3,7 @@
 	// page carries to every other view.
 	import { DATE_PRESETS, activeCount } from '#lib/filters.ts';
 	import { filters, resetFilters } from '#lib/filters.svelte.ts';
+	import { categoryOptions, lookups } from '#lib/lookups.svelte.ts';
 	import MultiSelect from './MultiSelect.svelte';
 	import {
 		ACCOUNT_KIND_LABELS,
@@ -20,6 +21,21 @@
 			group: ACCOUNT_KIND_LABELS[a.kind]
 		}))
 	);
+	// "Uncategorized" rides along in the category picker as id -1.
+	const UNCATEGORIZED = -1;
+	const catOptions = $derived([
+		{ value: UNCATEGORIZED, label: 'Uncategorized', group: '' },
+		...categoryOptions(lookups.categories)
+	]);
+	const tagOptions = $derived(lookups.tags.map((t) => ({ value: t.id, label: t.name })));
+	function getCategories() {
+		return filters.uncategorized ? [UNCATEGORIZED, ...filters.categoryIds] : filters.categoryIds;
+	}
+	function setCategories(ids: number[]) {
+		filters.uncategorized = ids.includes(UNCATEGORIZED);
+		filters.categoryIds = ids.filter((id) => id !== UNCATEGORIZED);
+	}
+
 	const kindOptions = TRANSACTION_KINDS.map((k) => ({ value: k, label: TRANSACTION_KIND_LABELS[k] }));
 	const active = $derived(activeCount(filters));
 
@@ -59,6 +75,17 @@
 		<input type="date" class="field w-auto" bind:value={filters.to} aria-label="To date" />
 	{/if}
 
+	<MultiSelect
+		options={catOptions}
+		bind:selected={getCategories, setCategories}
+		allLabel="All categories"
+		noun="categories"
+	/>
+
+	{#if tagOptions.length > 0}
+		<MultiSelect options={tagOptions} bind:selected={filters.tagIds} allLabel="Any tag" noun="tags" />
+	{/if}
+
 	<MultiSelect options={kindOptions} bind:selected={filters.kinds} allLabel="All types" noun="types" />
 
 	<select class="field w-auto" bind:value={filters.direction} aria-label="Direction">
@@ -88,6 +115,14 @@
 	<label class="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-400">
 		<input type="checkbox" class="accent-emerald-700" bind:checked={filters.needsReview} />
 		Needs review
+	</label>
+
+	<label
+		class="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-400"
+		title="Card payments and moves between your own accounts, matched on both sides"
+	>
+		<input type="checkbox" class="accent-emerald-700" bind:checked={filters.hideTransfers} />
+		Hide transfers
 	</label>
 
 	{#if active > 0}
