@@ -30,13 +30,15 @@
 
 	// ?batch=<id> narrows to one import (linked from import history).
 	const batchId = $derived(Number(page.url.searchParams.get('batch')) || null);
+	// ?subscription=<id> narrows to one subscription's charges (linked from Subscriptions).
+	const subscriptionId = $derived(Number(page.url.searchParams.get('subscription')) || null);
 
 	$effect(() => {
 		api.listAccounts(true).then((a) => (accounts = a), (e: Error) => (error = e.message));
 	});
 
 	// Any filter change goes back to the first page.
-	const queryKey = $derived(JSON.stringify([toQuery(filters), sort, batchId]));
+	const queryKey = $derived(JSON.stringify([toQuery(filters), sort, batchId, subscriptionId]));
 	let lastKey = '';
 	$effect(() => {
 		if (queryKey !== lastKey) {
@@ -53,6 +55,7 @@
 			const r = await api.listTransactions({
 				...toQuery(filters),
 				import_batch_id: batchId,
+				subscription_id: subscriptionId,
 				sort,
 				limit: PAGE_SIZE,
 				offset
@@ -246,6 +249,18 @@
 	<FilterBar {accounts} />
 </div>
 
+{#if subscriptionId}
+	<div class="mt-3 flex items-center gap-2 text-sm">
+		<span
+			class="rounded-full bg-emerald-100 px-3 py-1 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+		>
+			Showing one subscription's charges
+		</span>
+		<button class="btn-ghost" onclick={() => goto('/transactions')}>Show all</button>
+		<a class="btn-ghost" href="/subscriptions">Back to subscriptions</a>
+	</div>
+{/if}
+
 {#if batchId}
 	<div class="mt-3 flex items-center gap-2 text-sm">
 		<span class="rounded-full bg-emerald-100 px-3 py-1 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
@@ -319,7 +334,17 @@
 							<td class="num px-3 py-2 whitespace-nowrap text-stone-600 dark:text-stone-400">{row.posted_date}</td>
 							<td class="px-3 py-2 whitespace-nowrap">{row.account_label}</td>
 							<td class="max-w-md px-3 py-2">
-								<div class="truncate" title={row.raw_description}>{row.description}</div>
+								<div class="flex items-center gap-1.5">
+									<span class="truncate" title={row.raw_description}>{row.description}</span>
+									{#if row.subscription_id !== null}
+										<a
+											href="/transactions?subscription={row.subscription_id}"
+											class="shrink-0 rounded-full bg-stone-200/70 px-1.5 text-[11px] text-stone-600 hover:bg-stone-300 dark:bg-stone-800 dark:text-stone-400"
+											title="Recurring charge: show every charge of this subscription"
+											>↻ recurring</a
+										>
+									{/if}
+								</div>
 								{#if editingNotes === row.id}
 									<input
 										class="field mt-1 py-0.5 text-xs"

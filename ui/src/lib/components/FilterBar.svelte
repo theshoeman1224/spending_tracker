@@ -125,6 +125,11 @@
 		Hide transfers
 	</label>
 
+	<label class="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-400">
+		<input type="checkbox" class="accent-emerald-700" bind:checked={filters.subscriptionsOnly} />
+		Subscriptions only
+	</label>
+
 	{#if active > 0}
 		<button
 			class="btn-ghost"

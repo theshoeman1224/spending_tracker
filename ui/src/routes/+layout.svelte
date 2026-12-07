@@ -27,8 +27,8 @@
 		{ href: '/transactions', label: 'Transactions' },
 		{ href: '/import', label: 'Import' },
 		{ href: '/categories', label: 'Categories & rules' },
-		{ label: 'Subscriptions', soon: 'M4' },
-		{ label: 'Loans', soon: 'M4' },
+		{ href: '/subscriptions', label: 'Subscriptions' },
+		{ href: '/loans', label: 'Loans' },
 		{ label: 'AI export', soon: 'M6' }
 	];
 </script>

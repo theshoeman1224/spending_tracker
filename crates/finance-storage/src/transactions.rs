@@ -20,13 +20,15 @@ const ROW_SELECT: &str = "
            t.amount_cents, COALESCE(t.clean_description, t.raw_description), t.raw_description,
            t.kind, t.bank_category, t.notes, t.needs_review, t.import_batch_id,
            t.category_id, c.name, pc.name, t.category_source, t.transfer_pair_id,
-           COALESCE(pa.alias, pa.name)
+           COALESCE(pa.alias, pa.name),
+           CASE WHEN sub.dismissed = 0 THEN t.subscription_id END
     FROM transactions t
     JOIN accounts a ON a.id = t.account_id
     LEFT JOIN categories c ON c.id = t.category_id
     LEFT JOIN categories pc ON pc.id = c.parent_id
     LEFT JOIN transactions pt ON pt.id = t.transfer_pair_id
-    LEFT JOIN accounts pa ON pa.id = pt.account_id";
+    LEFT JOIN accounts pa ON pa.id = pt.account_id
+    LEFT JOIN subscriptions sub ON sub.id = t.subscription_id";
 
 struct RawRow {
     id: Id,
@@ -48,6 +50,7 @@ struct RawRow {
     category_source: Option<String>,
     transfer_pair_id: Option<Id>,
     transfer_account_label: Option<String>,
+    subscription_id: Option<Id>,
 }
 
 impl RawRow {
@@ -72,6 +75,7 @@ impl RawRow {
             category_source: r.get(16)?,
             transfer_pair_id: r.get(17)?,
             transfer_account_label: r.get(18)?,
+            subscription_id: r.get(19)?,
         })
     }
 
@@ -100,6 +104,7 @@ impl RawRow {
             transfer_pair_id: self.transfer_pair_id,
             transfer_account_label: self.transfer_account_label,
             tags: Vec::new(),
+            subscription_id: self.subscription_id,
         })
     }
 }
@@ -210,6 +215,15 @@ pub(crate) fn where_clause(f: &TransactionFilter) -> (String, Vec<Value>) {
     }
     if f.hide_transfers {
         push("t.transfer_pair_id IS NULL".into(), vec![]);
+    }
+    if f.subscriptions_only {
+        push(
+            "t.subscription_id IN (SELECT id FROM subscriptions WHERE dismissed = 0)".into(),
+            vec![],
+        );
+    }
+    if let Some(sub) = f.subscription_id {
+        push("t.subscription_id = ?".into(), vec![Value::Integer(sub)]);
     }
 
     let sql = if clauses.is_empty() {

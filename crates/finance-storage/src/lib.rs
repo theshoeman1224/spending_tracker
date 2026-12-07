@@ -5,7 +5,9 @@ mod analytics;
 mod categories;
 mod db;
 mod error;
+mod loans;
 mod profiles;
+mod subscriptions;
 mod transactions;
 mod transfers;
 

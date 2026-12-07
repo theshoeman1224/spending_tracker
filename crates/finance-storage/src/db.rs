@@ -13,6 +13,7 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
         M::up(include_str!("../migrations/0001_initial.sql")),
         M::up(include_str!("../migrations/0002_imports.sql")),
         M::up(include_str!("../migrations/0003_categories_rules.sql")),
+        M::up(include_str!("../migrations/0004_subscriptions_loans.sql")),
     ])
 });
 
@@ -113,7 +114,7 @@ mod tests {
             .unwrap();
         }
         let mut db = Database::open_encrypted(&path, "k").unwrap();
-        assert_eq!(db.schema_version().unwrap(), 3);
+        assert_eq!(db.schema_version().unwrap(), 4);
         assert!(db.needs_categorization().unwrap());
         db.apply_rules(&crate::RuleScope::All).unwrap();
         assert!(!db.needs_categorization().unwrap());
@@ -125,7 +126,7 @@ mod tests {
     #[test]
     fn in_memory_db_migrates_and_enforces_foreign_keys() {
         let db = Database::open_in_memory().unwrap();
-        assert_eq!(db.schema_version().unwrap(), 3);
+        assert_eq!(db.schema_version().unwrap(), 4);
         let err = db
             .conn()
             .execute(

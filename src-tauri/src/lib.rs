@@ -4,6 +4,7 @@ mod category_commands;
 mod commands;
 mod import_commands;
 mod keystore;
+mod plan_commands;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -27,6 +28,8 @@ fn open_database(path: &Path) -> Result<Database, String> {
         db.apply_rules(&RuleScope::All).map_err(|e| e.to_string())?;
         db.match_transfers().map_err(|e| e.to_string())?;
     }
+    // Cheap, and keeps subscriptions current with everything stored.
+    db.detect_subscriptions().map_err(|e| e.to_string())?;
     Ok(db)
 }
 
@@ -77,6 +80,15 @@ pub fn run() {
             category_commands::apply_rules,
             category_commands::unpair_transfer,
             category_commands::overview,
+            plan_commands::list_subscriptions,
+            plan_commands::detect_subscriptions,
+            plan_commands::set_subscription_dismissed,
+            plan_commands::list_loans,
+            plan_commands::loan_detail,
+            plan_commands::create_loan,
+            plan_commands::update_loan,
+            plan_commands::delete_loan,
+            plan_commands::loan_what_if,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

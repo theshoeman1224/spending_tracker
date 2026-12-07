@@ -1248,6 +1248,7 @@ dependencies = [
  "finance-importers",
  "rusqlite",
  "rusqlite_migration",
+ "rust_decimal",
  "serde",
  "serde_json",
  "tempfile",

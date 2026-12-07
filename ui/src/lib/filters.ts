@@ -33,6 +33,8 @@ export interface FilterState {
 	tagIds: Id[];
 	/** Hide matched transfers between your own accounts (card payments, savings moves). */
 	hideTransfers: boolean;
+	/** Only charges that belong to a detected subscription. */
+	subscriptionsOnly: boolean;
 }
 
 export function defaultFilters(): FilterState {
@@ -50,7 +52,8 @@ export function defaultFilters(): FilterState {
 		categoryIds: [],
 		uncategorized: false,
 		tagIds: [],
-		hideTransfers: true
+		hideTransfers: true,
+		subscriptionsOnly: false
 	};
 }
 
@@ -99,7 +102,7 @@ export function dateRange(
 export function toQuery(
 	f: FilterState,
 	today?: Date
-): Omit<TransactionFilter, 'sort' | 'limit' | 'offset' | 'import_batch_id'> {
+): Omit<TransactionFilter, 'sort' | 'limit' | 'offset' | 'import_batch_id' | 'subscription_id'> {
 	const { from, to } = dateRange(f.preset, f, today);
 	const amount = (s: string) => {
 		const c = parseDollars(s);
@@ -118,7 +121,8 @@ export function toQuery(
 		category_ids: [...f.categoryIds],
 		uncategorized: f.uncategorized,
 		tag_ids: [...f.tagIds],
-		hide_transfers: f.hideTransfers
+		hide_transfers: f.hideTransfers,
+		subscriptions_only: f.subscriptionsOnly
 	};
 }
 
@@ -136,6 +140,7 @@ export function activeCount(f: FilterState): number {
 		f.needsReview,
 		f.categoryIds.length > 0 || f.uncategorized,
 		f.tagIds.length > 0,
-		f.hideTransfers !== d.hideTransfers
+		f.hideTransfers !== d.hideTransfers,
+		f.subscriptionsOnly
 	].filter(Boolean).length;
 }

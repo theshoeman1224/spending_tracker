@@ -99,6 +99,7 @@ pub async fn apply_rules(state: State<'_, AppState>) -> CmdResult<RecategorizeRe
     with_db(&state, |db| {
         let stats = db.apply_rules(&RuleScope::All)?;
         let transfers_matched = db.match_transfers()?;
+        db.detect_subscriptions()?;
         Ok(RecategorizeResult {
             stats,
             transfers_matched,
@@ -108,7 +109,10 @@ pub async fn apply_rules(state: State<'_, AppState>) -> CmdResult<RecategorizeRe
 
 #[tauri::command]
 pub async fn unpair_transfer(state: State<'_, AppState>, id: Id) -> CmdResult<()> {
-    with_db(&state, |db| db.unpair_transfer(id))
+    with_db(&state, |db| {
+        db.unpair_transfer(id)?;
+        db.detect_subscriptions().map(|_| ())
+    })
 }
 
 #[tauri::command]

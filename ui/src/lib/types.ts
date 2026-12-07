@@ -119,6 +119,8 @@ export interface TransactionRow {
 	transfer_pair_id: Id | null;
 	transfer_account_label: string | null;
 	tags: Tag[];
+	/** The (not dismissed) subscription this charge belongs to. */
+	subscription_id: Id | null;
 }
 
 export type Direction = 'inflow' | 'outflow';
@@ -139,6 +141,8 @@ export interface TransactionFilter {
 	uncategorized: boolean;
 	tag_ids: Id[];
 	hide_transfers: boolean;
+	subscriptions_only: boolean;
+	subscription_id: Id | null;
 	sort: TransactionSort;
 	limit: number;
 	offset: number;
@@ -347,4 +351,144 @@ export interface OverviewSummary {
 	monthly: MonthlyFlow[];
 	top_merchants: MerchantTotal[];
 	net_worth: BalancePoint[];
+}
+
+// ---- Subscriptions ------------------------------------------------------------------
+
+export const CADENCES = [
+	'weekly',
+	'biweekly',
+	'monthly',
+	'quarterly',
+	'semiannual',
+	'annual'
+] as const;
+export type Cadence = (typeof CADENCES)[number];
+export const CADENCE_LABELS: Record<Cadence, string> = {
+	weekly: 'Weekly',
+	biweekly: 'Every 2 weeks',
+	monthly: 'Monthly',
+	quarterly: 'Quarterly',
+	semiannual: 'Twice a year',
+	annual: 'Yearly'
+};
+
+export type SubscriptionStatus = 'active' | 'late' | 'ended';
+
+export interface PriceChange {
+	date: string;
+	from: Cents;
+	to: Cents;
+}
+
+export interface Subscription {
+	id: Id;
+	merchant: string;
+	cadence: Cadence;
+	dismissed: boolean;
+	category_name: string | null;
+	account_labels: string[];
+	amount: Cents;
+	average: Cents;
+	monthly_cost: Cents;
+	yearly_cost: Cents;
+	first_date: string;
+	last_date: string;
+	next_expected: string;
+	charge_count: number;
+	total_spent: Cents;
+	status: SubscriptionStatus;
+	is_new: boolean;
+	price_changes: PriceChange[];
+}
+
+export interface DetectStats {
+	found: number;
+	new: number;
+}
+
+// ---- Loans --------------------------------------------------------------------------
+
+export interface LoanTerms {
+	principal: Cents;
+	/** APR percent as a decimal string, e.g. "6.375". */
+	annual_rate: string;
+	term_months: number;
+	first_payment_date: string;
+	/** Monthly principal + interest; null = standard amortized payment. */
+	payment: Cents | null;
+	escrow: Cents;
+}
+
+export interface Loan {
+	id: Id;
+	account_id: Id;
+	account_label: string;
+	terms: LoanTerms;
+	payment_match: string | null;
+	has_statements: boolean;
+}
+
+export interface LoanInput {
+	account_id: Id | null;
+	account_name: string | null;
+	institution_name: string | null;
+	terms: LoanTerms;
+	payment_match: string | null;
+}
+
+export interface ScheduleRow {
+	number: number;
+	date: string;
+	payment: Cents;
+	interest: Cents;
+	principal: Cents;
+	escrow: Cents;
+	balance: Cents;
+}
+
+export interface AppliedPayment {
+	transaction_id: Id;
+	date: string;
+	amount: Cents;
+	interest: Cents;
+	principal: Cents;
+	escrow: Cents;
+	balance_after: Cents;
+}
+
+export interface Projection {
+	payoff_date: string;
+	months: number;
+	total_interest: Cents;
+}
+
+export interface LoanProgress {
+	payment_pi: Cents;
+	total_payment: Cents;
+	schedule: ScheduleRow[];
+	payments: AppliedPayment[];
+	balance: Cents;
+	scheduled_balance: Cents;
+	principal_paid: Cents;
+	interest_paid: Cents;
+	interest_paid_this_year: Cents;
+	escrow_paid: Cents;
+	payments_due: number;
+	payments_made: number;
+	next_due: string | null;
+	original_interest: Cents;
+	payoff: Projection | null;
+}
+
+export interface LoanDetail {
+	loan: Loan;
+	progress: LoanProgress;
+}
+
+export interface WhatIf {
+	baseline: Projection | null;
+	scenario: Projection | null;
+	interest_saved: Cents;
+	months_saved: number;
 }

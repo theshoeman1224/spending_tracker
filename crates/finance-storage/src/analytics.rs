@@ -179,7 +179,18 @@ impl Database {
         if accounts.is_empty() {
             return Ok(Vec::new());
         }
-        let current: Money = accounts.iter().map(|a| a.current_balance).sum();
+        // Loan accounts without statements follow their estimate; the rest are rebuilt
+        // from transactions.
+        let estimates = self.loan_estimates()?;
+        let (estimated, regular): (Vec<_>, Vec<_>) =
+            accounts.iter().partition(|a| estimates.contains_key(&a.id));
+        let current: Money = regular.iter().map(|a| a.current_balance).sum();
+        let estimated_at = |date: NaiveDate| -> Money {
+            estimated
+                .iter()
+                .map(|a| estimates[&a.id].balance_at(date))
+                .sum()
+        };
         let ids: Vec<Value> = accounts.iter().map(|a| Value::Integer(a.id)).collect();
         let marks = vec!["?"; ids.len()].join(",");
 
@@ -194,12 +205,16 @@ impl Database {
                     params_from_iter(ids.iter()),
                     |r| r.get(0),
                 )?;
+                let first = first
+                    .into_iter()
+                    .chain(estimated.iter().map(|a| estimates[&a.id].origination))
+                    .min();
                 match first {
                     Some(f) => f,
                     None => {
                         return Ok(vec![BalancePoint {
                             date: end,
-                            value: current,
+                            value: current + estimated_at(end),
                         }])
                     }
                 }
@@ -232,7 +247,7 @@ impl Database {
                 let after: i64 = stmt.query_row(params_from_iter(values.iter()), |r| r.get(0))?;
                 Ok(BalancePoint {
                     date,
-                    value: current - Money::from_cents(after),
+                    value: current - Money::from_cents(after) + estimated_at(date),
                 })
             })
             .collect()

@@ -196,6 +196,7 @@ pub async fn import_commit(
         let summary = db.import_transactions(account_id, &meta, &rows)?;
         let categorized = db.apply_rules(&RuleScope::Batch(summary.batch_id))?.updated;
         let transfers_matched = db.match_transfers()?;
+        db.detect_subscriptions()?;
         Ok(ImportResult {
             summary,
             saved_profile,
@@ -212,7 +213,11 @@ pub async fn list_imports(state: State<'_, AppState>) -> CmdResult<Vec<ImportBat
 
 #[tauri::command]
 pub async fn undo_import(state: State<'_, AppState>, batch_id: Id) -> CmdResult<i64> {
-    with_db(&state, |db| db.undo_import(batch_id))
+    with_db(&state, |db| {
+        let removed = db.undo_import(batch_id)?;
+        db.detect_subscriptions()?;
+        Ok(removed)
+    })
 }
 
 #[derive(Serialize)]
@@ -269,10 +274,21 @@ pub async fn update_transaction(
     id: Id,
     patch: TransactionPatch,
 ) -> CmdResult<TransactionRow> {
-    with_db(&state, |db| db.update_transaction(id, &patch))
+    with_db(&state, |db| {
+        let row = db.update_transaction(id, &patch)?;
+        // A type change can make a charge (not) count toward a subscription.
+        if patch.kind.is_some() {
+            db.detect_subscriptions()?;
+            return db.get_transaction(id);
+        }
+        Ok(row)
+    })
 }
 
 #[tauri::command]
 pub async fn delete_transaction(state: State<'_, AppState>, id: Id) -> CmdResult<()> {
-    with_db(&state, |db| db.delete_transaction(id))
+    with_db(&state, |db| {
+        db.delete_transaction(id)?;
+        db.detect_subscriptions().map(|_| ())
+    })
 }

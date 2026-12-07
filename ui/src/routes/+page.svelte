@@ -34,7 +34,7 @@
 		const mine = ++seq;
 		loading = true;
 		api
-			.overview({ ...q, import_batch_id: null, sort: 'date_desc', limit: 0, offset: 0 })
+			.overview({ ...q, import_batch_id: null, subscription_id: null, sort: 'date_desc', limit: 0, offset: 0 })
 			.then((s) => {
 				if (mine === seq) {
 					summary = s;

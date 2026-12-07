@@ -240,3 +240,83 @@ fn categorize_match_transfers_and_summarize() {
         383_460 + (-1549 - 6412 * 2 + 125_000 + 2399 - 1834)
     );
 }
+
+#[test]
+fn six_months_subscriptions_transfers_and_loan() {
+    use finance_core::{Cadence, LoanInput, LoanTerms, SubscriptionStatus};
+    use std::str::FromStr;
+
+    let mut db = Database::open_in_memory().unwrap();
+    let card = account(&mut db, "Card", AccountKind::CreditCard, 0);
+    let chk = account(&mut db, "Checking", AccountKind::Checking, 200_000);
+    import(
+        &mut db,
+        card,
+        "chase_card_6mo.fake.csv",
+        AccountKind::CreditCard,
+    );
+    import(
+        &mut db,
+        chk,
+        "bofa_checking_6mo.fake.csv",
+        AccountKind::Checking,
+    );
+    db.apply_rules(&RuleScope::All).unwrap();
+    assert_eq!(db.match_transfers().unwrap(), 6, "monthly card autopay");
+    db.detect_subscriptions().unwrap();
+
+    let today = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    let subs = db.list_subscriptions(today).unwrap();
+    let mut found: Vec<(String, Cadence, i64)> = subs
+        .iter()
+        .map(|s| (s.merchant.clone(), s.cadence, s.stats.amount.cents()))
+        .collect();
+    found.sort_by(|a, b| (&a.0, a.2).cmp(&(&b.0, b.2)));
+    assert_eq!(
+        found,
+        [
+            ("Apple".into(), Cadence::Monthly, 99),
+            ("Apple".into(), Cadence::Monthly, 1099),
+            ("Example Auto Fin".into(), Cadence::Monthly, 47_178),
+            ("Netflix".into(), Cadence::Monthly, 1799),
+            ("Spotify".into(), Cadence::Monthly, 1199),
+        ],
+        "groceries, card payments and payroll are not subscriptions"
+    );
+    let netflix = subs.iter().find(|s| s.merchant == "Netflix").unwrap();
+    assert_eq!(netflix.stats.price_changes.len(), 1);
+    assert_eq!(netflix.stats.status, SubscriptionStatus::Active);
+
+    // The car loan, paid from checking.
+    let loan = db
+        .create_loan(LoanInput {
+            account_id: None,
+            account_name: Some("Car loan".into()),
+            institution_name: None,
+            terms: LoanTerms {
+                principal: Money::from_cents(2_500_000),
+                annual_rate: rust_decimal::Decimal::from_str("5").unwrap(),
+                term_months: 60,
+                first_payment_date: NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
+                payment: None,
+                escrow: Money::ZERO,
+            },
+            payment_match: Some("EXAMPLE AUTO FIN".into()),
+        })
+        .unwrap();
+    let detail = db.loan_detail(loan.id, today).unwrap();
+    let p = &detail.progress;
+    assert_eq!((p.payments_made, p.payments_due), (6, 6));
+    assert_eq!(p.balance, p.scheduled_balance, "paid exactly on schedule");
+    assert_eq!(p.balance, p.schedule[5].balance);
+    assert_eq!(
+        db.get_account(loan.account_id).unwrap().current_balance,
+        -p.balance
+    );
+
+    // Once the loan exists, its payments stop counting as a subscription.
+    db.detect_subscriptions().unwrap();
+    let subs = db.list_subscriptions(today).unwrap();
+    assert_eq!(subs.len(), 4);
+    assert!(subs.iter().all(|s| s.merchant != "Example Auto Fin"));
+}

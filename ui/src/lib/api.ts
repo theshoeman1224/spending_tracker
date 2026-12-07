@@ -9,8 +9,15 @@ import type {
 	AccountInput,
 	AppInfo,
 	Category,
+	Cents,
 	CategoryInput,
 	ColumnMapping,
+	DetectStats,
+	Loan,
+	LoanDetail,
+	LoanInput,
+	Subscription,
+	WhatIf,
 	Id,
 	ImportBatch,
 	ImportPreview,
@@ -83,6 +90,16 @@ export interface Api {
 	applyRules(): Promise<RecategorizeResult>;
 	unpairTransfer(id: Id): Promise<void>;
 	overview(filter: TransactionFilter): Promise<OverviewSummary>;
+
+	listSubscriptions(): Promise<Subscription[]>;
+	detectSubscriptions(): Promise<DetectStats>;
+	setSubscriptionDismissed(id: Id, dismissed: boolean): Promise<void>;
+	listLoans(): Promise<LoanDetail[]>;
+	loanDetail(id: Id): Promise<LoanDetail>;
+	createLoan(input: LoanInput): Promise<Loan>;
+	updateLoan(id: Id, input: LoanInput): Promise<Loan>;
+	deleteLoan(id: Id): Promise<void>;
+	loanWhatIf(id: Id, extraMonthly: Cents, lumpSum: Cents): Promise<WhatIf>;
 }
 
 export interface ImportRequest {
@@ -129,7 +146,18 @@ const tauriApi: Api = {
 	previewRule: (input) => call('preview_rule', { input }),
 	applyRules: () => call('apply_rules'),
 	unpairTransfer: (id) => call('unpair_transfer', { id }),
-	overview: (filter) => call('overview', { filter })
+	overview: (filter) => call('overview', { filter }),
+
+	listSubscriptions: () => call('list_subscriptions'),
+	detectSubscriptions: () => call('detect_subscriptions'),
+	setSubscriptionDismissed: (id, dismissed) =>
+		call('set_subscription_dismissed', { id, dismissed }),
+	listLoans: () => call('list_loans'),
+	loanDetail: (id) => call('loan_detail', { id }),
+	createLoan: (input) => call('create_loan', { input }),
+	updateLoan: (id, input) => call('update_loan', { id, input }),
+	deleteLoan: (id) => call('delete_loan', { id }),
+	loanWhatIf: (id, extraMonthly, lumpSum) => call('loan_what_if', { id, extraMonthly, lumpSum })
 };
 
 async function desktopOnly(): Promise<never> {
@@ -243,7 +271,17 @@ function previewApi(): Api {
 			monthly: [],
 			top_merchants: [],
 			net_worth: []
-		})
+		}),
+
+		listSubscriptions: async () => [],
+		detectSubscriptions: desktopOnly,
+		setSubscriptionDismissed: desktopOnly,
+		listLoans: async () => [],
+		loanDetail: desktopOnly,
+		createLoan: desktopOnly,
+		updateLoan: desktopOnly,
+		deleteLoan: desktopOnly,
+		loanWhatIf: desktopOnly
 	};
 }
 

@@ -71,7 +71,8 @@ describe('toQuery', () => {
 			category_ids: [7],
 			uncategorized: true,
 			tag_ids: [],
-			hide_transfers: false
+			hide_transfers: false,
+			subscriptions_only: false
 		});
 		expect(activeCount(f)).toBe(9);
 		expect(activeCount(defaultFilters())).toBe(0);

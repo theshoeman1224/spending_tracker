@@ -6,6 +6,7 @@ license.workspace = true
 description = "Encrypted SQLite persistence for the spending tracker"
 
 [dependencies]
+rust_decimal.workspace = true
 finance-core.workspace = true
 chrono.workspace = true
 rusqlite.workspace = true

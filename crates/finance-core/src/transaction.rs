@@ -45,6 +45,8 @@ pub struct TransactionRow {
     pub transfer_pair_id: Option<Id>,
     pub transfer_account_label: Option<String>,
     pub tags: Vec<Tag>,
+    /// The (not dismissed) subscription this charge belongs to.
+    pub subscription_id: Option<Id>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +106,11 @@ pub struct TransactionFilter {
     /// Leave out matched transfers between the user's own accounts.
     #[serde(default)]
     pub hide_transfers: bool,
+    /// Only charges belonging to a detected (not dismissed) subscription.
+    #[serde(default)]
+    pub subscriptions_only: bool,
+    #[serde(default)]
+    pub subscription_id: Option<Id>,
     #[serde(default)]
     pub sort: TransactionSort,
     #[serde(default = "default_limit")]
@@ -133,6 +140,8 @@ impl Default for TransactionFilter {
             uncategorized: false,
             tag_ids: Vec::new(),
             hide_transfers: false,
+            subscriptions_only: false,
+            subscription_id: None,
             sort: TransactionSort::default(),
             limit: default_limit(),
             offset: 0,

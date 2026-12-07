@@ -103,7 +103,11 @@ impl Database {
         );
         let mut stmt = self.conn().prepare(&sql)?;
         let rows = stmt.query_map([include_archived], AccountRow::from_row)?;
-        rows.map(|r| r?.into_account()).collect()
+        let mut accounts = rows
+            .map(|r| r?.into_account())
+            .collect::<StorageResult<Vec<_>>>()?;
+        self.apply_loan_estimates(&mut accounts)?;
+        Ok(accounts)
     }
 
     pub fn get_account(&self, id: Id) -> StorageResult<Account> {
@@ -116,6 +120,10 @@ impl Database {
                 id,
             })?
             .into_account()
+            .and_then(|mut a| {
+                self.apply_loan_estimates(std::slice::from_mut(&mut a))?;
+                Ok(a)
+            })
     }
 
     pub fn create_account(&mut self, input: AccountInput) -> StorageResult<Account> {
