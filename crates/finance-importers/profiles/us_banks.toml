@@ -35,6 +35,15 @@ institution = "American Express"
 signature = ["Date", "Description", "Amount", "Extended Details"]
 mapping = { date = "Date", description = "Description", amount = { mode = "single", column = "Amount", negate = true } }
 
+# "Include all additional transaction details" export: both columns above plus Amex's
+# own category, so it needs a more specific profile than either.
+[[profile]]
+id = "builtin:amex-detailed"
+name = "American Express (with transaction details)"
+institution = "American Express"
+signature = ["Date", "Description", "Card Member", "Amount", "Extended Details", "Category"]
+mapping = { date = "Date", description = "Description", category = "Category", amount = { mode = "single", column = "Amount", negate = true } }
+
 [[profile]]
 id = "builtin:capital-one-card"
 name = "Capital One credit card"
@@ -47,7 +56,8 @@ id = "builtin:capital-one-bank"
 name = "Capital One 360 checking / savings"
 institution = "Capital One"
 signature = ["Account Number", "Transaction Description", "Transaction Date", "Transaction Type", "Transaction Amount", "Balance"]
-mapping = { date = "Transaction Date", description = "Transaction Description", amount = { mode = "single", column = "Transaction Amount", negate = false } }
+# Direction comes from "Transaction Type" (Debit / Credit), not the amount's sign.
+mapping = { date = "Transaction Date", description = "Transaction Description", amount = { mode = "directed", column = "Transaction Amount", direction = "Transaction Type", inflow = ["Credit"], outflow = ["Debit"] } }
 
 [[profile]]
 id = "builtin:discover"

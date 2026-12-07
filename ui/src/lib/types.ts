@@ -168,7 +168,9 @@ export interface TransactionPatch {
 
 export type AmountSpec =
 	| { mode: 'single'; column: string; negate: boolean }
-	| { mode: 'debit_credit'; debit: string; credit: string };
+	| { mode: 'debit_credit'; debit: string; credit: string }
+	/** Amount plus a column saying which way it went (built-in layouts only). */
+	| { mode: 'directed'; column: string; direction: string; inflow: string[]; outflow: string[] };
 
 export interface ColumnMapping {
 	date: string;
@@ -241,6 +243,22 @@ export interface ImportPreview {
 	new_count: number;
 	duplicate_count: number;
 	previous_import: ImportBatch | null;
+	/** PDF statements only: what the statement says about itself. */
+	pdf: PdfSummary | null;
+}
+
+export interface PdfSummary {
+	pages: number;
+	period_start: string | null;
+	period_end: string | null;
+	/** As printed (the amount owed, for cards and loans). */
+	opening_balance: Cents | null;
+	closing_balance: Cents | null;
+	/** Net change implied by the balances, positive = money into the account. */
+	statement_net: Cents | null;
+	/** Net of the rows read, after any sign flip. */
+	parsed_net: Cents;
+	year_guessed: boolean;
 }
 
 export interface ImportResult {

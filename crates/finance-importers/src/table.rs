@@ -18,10 +18,6 @@ pub fn read_grid(file_name: &str, bytes: &[u8]) -> Result<Grid, ImportError> {
         .unwrap_or_default();
     let grid = if SPREADSHEET_EXTENSIONS.contains(&ext.as_str()) {
         read_spreadsheet(bytes)?
-    } else if ext == "pdf" {
-        return Err(ImportError::Unsupported(
-            "PDF statements arrive in milestone 5; download the CSV or Excel export for now".into(),
-        ));
     } else {
         read_delimited(&decode_text(bytes))?
     };
@@ -192,11 +188,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_pdf_and_empty() {
-        assert!(matches!(
-            read_grid("s.pdf", b"%PDF"),
-            Err(ImportError::Unsupported(_))
-        ));
+    fn rejects_empty() {
         assert!(matches!(
             read_grid("s.csv", b"\n\n"),
             Err(ImportError::Empty)

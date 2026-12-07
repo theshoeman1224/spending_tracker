@@ -12,7 +12,7 @@
 		type ImportResult
 	} from '#lib/types.ts';
 
-	const ACCEPT = '.csv,.tsv,.txt,.xlsx,.xlsm,.xls,.ods';
+	const ACCEPT = '.csv,.tsv,.txt,.xlsx,.xlsm,.xls,.ods,.pdf';
 	const PREVIEW_ROWS = 200;
 
 	let accounts = $state<Account[]>([]);
@@ -32,6 +32,7 @@
 	let dragging = $state(false);
 
 	const account = $derived(accounts.find((a) => a.id === accountId) ?? null);
+	const pdf = $derived(preview?.pdf ?? null);
 
 	async function refreshLists() {
 		try {
@@ -66,7 +67,7 @@
 			preview = p;
 			mapping = p.mapping ? structuredClone($state.snapshot(p.mapping)) : blankMapping(p.headers);
 			if (withMapping === null) {
-				showMapping = p.mapping_source !== 'profile';
+				showMapping = p.mapping_source !== 'profile' && !p.pdf;
 				saveProfile = false;
 				profileName = account?.institution_name ?? '';
 			}
@@ -188,18 +189,37 @@
 
 	const sourceNote = $derived.by(() => {
 		if (!preview) return '';
+		if (preview.pdf) {
+			const p = preview.pdf;
+			const period =
+				p.period_start && p.period_end ? `, ${shortDate(p.period_start)} – ${shortDate(p.period_end)}` : '';
+			return `Read as a PDF statement (${p.pages} page${p.pages === 1 ? '' : 's'}${period}).`;
+		}
 		if (preview.mapping_source === 'profile') return `Recognized as ${preview.profile_name}.`;
 		if (preview.mapping_source === 'manual') return 'Using your column mapping.';
 		if (preview.mapping) return 'Unfamiliar layout: the columns were guessed. Check the preview below.';
 		return "Couldn't work out the columns. Map them below.";
 	});
 	const formatDate = (iso: string) => new Date(iso).toLocaleString();
+	const shortDate = (iso: string) =>
+		new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+	/** How the rows read compare with the statement's own opening → closing balance. */
+	const check = $derived.by(() => {
+		if (!pdf) return null;
+		if (pdf.statement_net === null) return { state: 'unknown' as const };
+		const diff = pdf.parsed_net - pdf.statement_net;
+		if (diff === 0) return { state: 'match' as const };
+		if (pdf.parsed_net === -pdf.statement_net) return { state: 'flipped' as const };
+		return { state: 'mismatch' as const, diff };
+	});
 </script>
 
 <h1 class="text-xl font-semibold tracking-tight">Import statement</h1>
 <p class="mt-1 max-w-2xl text-sm text-stone-600 dark:text-stone-400">
-	Download a CSV or Excel export from your bank's website and add it here. Re-importing a file, or
-	one that overlaps an earlier download, only adds transactions that aren't already saved.
+	Download a CSV or Excel export, or a PDF statement, from your bank's website and add it here.
+	Re-importing a file, or one that overlaps an earlier download, only adds transactions that aren't
+	already saved.
 </p>
 
 {#if error}<p class="mt-4 text-sm text-red-700" role="alert">{error}</p>{/if}
@@ -269,7 +289,7 @@
 				{#if file}
 					<span><span class="font-medium">{file.name}</span> · choose a different file</span>
 				{:else}
-					<span>Drop a CSV / Excel file here, or <span class="text-emerald-700 underline">browse</span></span>
+					<span>Drop a CSV, Excel or PDF file here, or <span class="text-emerald-700 underline">browse</span></span>
 				{/if}
 			</label>
 		</div>
@@ -287,10 +307,52 @@
 							: 'text-stone-700 dark:text-stone-300'}>{sourceNote}</span
 					>
 				</p>
-				<button class="btn-ghost text-sm" onclick={() => (showMapping = !showMapping)}>
-					{showMapping ? 'Hide' : 'Edit'} column mapping
-				</button>
+				{#if pdf && mapping.amount.mode === 'single'}
+					<label class="flex items-center gap-2 text-sm">
+						<input
+							type="checkbox"
+							class="accent-emerald-700"
+							bind:checked={mapping.amount.negate}
+							onchange={applyMapping}
+						/>
+						Flip signs (money in and out came out reversed)
+					</label>
+				{:else if !pdf}
+					<button class="btn-ghost text-sm" onclick={() => (showMapping = !showMapping)}>
+						{showMapping ? 'Hide' : 'Edit'} column mapping
+					</button>
+				{/if}
 			</div>
+
+			{#if pdf && check}
+				{#if check.state === 'match'}
+					<p class="mt-2 rounded-md bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">
+						✓ Checked against the statement: the {preview.rows.length} transactions add up to its change in balance
+						({formatCents(pdf.opening_balance ?? 0)} → {formatCents(pdf.closing_balance ?? 0)}).
+					</p>
+				{:else if check.state === 'flipped'}
+					<p class="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" role="alert">
+						⚠ The amounts match the statement's totals but with money in and out reversed. Tick “Flip signs” above.
+					</p>
+				{:else if check.state === 'mismatch'}
+					<p class="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" role="alert">
+						⚠ These rows net to <span class="num">{formatCents(pdf.parsed_net)}</span>, but the statement's balance changed by
+						<span class="num">{formatCents(pdf.statement_net ?? 0)}</span> (off by <span class="num">{formatCents(check.diff)}</span>).
+						Some lines may have been missed or read with the wrong sign: compare with the statement before importing,
+						and fix anything after import on the Transactions page.
+					</p>
+				{:else}
+					<p class="mt-2 text-sm text-stone-600 dark:text-stone-400">
+						No opening and closing balance found, so this can't be checked automatically. Compare the totals below
+						with the statement.
+					</p>
+				{/if}
+				{#if pdf.year_guessed}
+					<p class="mt-2 text-sm text-amber-800 dark:text-amber-300">
+						The statement doesn't show a year anywhere, so dates were placed within the last twelve months. Check them.
+					</p>
+				{/if}
+			{/if}
 
 			{#if preview.previous_import}
 				<p class="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
@@ -341,6 +403,11 @@
 										onchange={() => setAmountMode('debit_credit')}
 									/> Separate money-out / money-in columns
 								</label>
+								{#if mapping.amount.mode === 'directed'}
+									<label class="flex items-center gap-1.5">
+										<input type="radio" class="accent-emerald-700" checked /> Amount plus a debit / credit column
+									</label>
+								{/if}
 							</div>
 						</div>
 						{#if mapping.amount.mode === 'single'}
@@ -359,6 +426,11 @@
 								/>
 								Flip signs (this file shows purchases as positive numbers)
 							</label>
+						{:else if mapping.amount.mode === 'directed'}
+							<p class="text-sm text-stone-600 sm:col-span-3 dark:text-stone-400">
+								Amounts from “{mapping.amount.column}”; “{mapping.amount.direction}” says which way each one went
+								({mapping.amount.inflow.join(', ')} = money in, {mapping.amount.outflow.join(', ')} = money out).
+							</p>
 						{:else}
 							<div>
 								<label class="label" for="m-debit">Money-out column</label>
@@ -436,7 +508,10 @@
 					<summary class="cursor-pointer text-stone-600 dark:text-stone-400">Rows that won't be imported</summary>
 					<ul class="mt-2 space-y-1 text-xs">
 						{#each [...preview.errors, ...preview.skipped] as issue (issue.line)}
-							<li><span class="num text-stone-500">Line {issue.line}:</span> {issue.message} · <span class="text-stone-500">{issue.text}</span></li>
+							<li>
+									{#if !pdf}<span class="num text-stone-500">Line {issue.line}:</span>{/if}
+									{issue.message} · <span class="text-stone-500">{issue.text}</span>
+								</li>
 						{/each}
 					</ul>
 				</details>
@@ -477,7 +552,7 @@
 					{busy ? 'Working…' : `Import ${preview.new_count} transaction${preview.new_count === 1 ? '' : 's'}`}
 				</button>
 				<button class="btn-ghost" onclick={reset}>Cancel</button>
-				{#if preview.mapping_source !== 'profile' && preview.has_header && preview.rows.length}
+				{#if !pdf && preview.mapping_source !== 'profile' && preview.has_header && preview.rows.length}
 					<label class="flex items-center gap-2 text-sm">
 						<input type="checkbox" class="accent-emerald-700" bind:checked={saveProfile} />
 						Remember this layout as
@@ -549,5 +624,6 @@
 
 <p class="mt-8 max-w-3xl text-xs text-stone-500">
 	Built-in layouts: {profiles.filter((p) => p.builtin).map((p) => p.name).join(', ') || 'loading…'}. PDF
-	statements are planned for milestone 5.
+	statements are read with general rules that fit most US bank and card layouts; scanned (image-only) PDFs
+	can't be read.
 </p>

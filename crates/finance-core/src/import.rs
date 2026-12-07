@@ -32,6 +32,16 @@ pub enum AmountSpec {
     },
     /// Separate money-out / money-in columns (Capital One, Citi …).
     DebitCredit { debit: String, credit: String },
+    /// An amount whose direction comes from another column ("Debit" / "Credit"), as in
+    /// Capital One 360 exports. The amount's own sign is ignored, so this reads the
+    /// same whether the bank prints magnitudes or signed numbers.
+    Directed {
+        column: String,
+        direction: String,
+        /// Direction values meaning money in / money out, compared case-insensitively.
+        inflow: Vec<String>,
+        outflow: Vec<String>,
+    },
 }
 
 impl AmountSpec {
@@ -39,6 +49,9 @@ impl AmountSpec {
         match self {
             AmountSpec::Single { column, .. } => vec![column],
             AmountSpec::DebitCredit { debit, credit } => vec![debit, credit],
+            AmountSpec::Directed {
+                column, direction, ..
+            } => vec![column, direction],
         }
     }
 }

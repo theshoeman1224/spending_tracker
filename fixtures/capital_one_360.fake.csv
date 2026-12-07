@@ -1,0 +1,5 @@
+Account Number,Transaction Description,Transaction Date,Transaction Type,Transaction Amount,Balance
+0000,Debit Card Purchase - GROCERY MART SPRINGFIELD IL,11/03/26,Debit,54.21,1945.79
+0000,Deposit from EXAMPLE CORP PAYROLL,11/14/26,Credit,2100.00,4045.79
+0000,Withdrawal to 360 Performance Savings XXXXXX0000,11/18/26,Debit,500.00,3545.79
+0000,Monthly Interest Paid,11/30/26,Credit,0.42,3546.21

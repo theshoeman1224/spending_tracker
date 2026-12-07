@@ -1,0 +1,5 @@
+Transaction Date,Clearing Date,Description,Merchant,Category,Type,Amount (USD),Purchased By
+11/27/2026,11/28/2026,"UBER *TRIP HELP.UBER.COM 1455 MARKET ST SAN FRANCISCO 94103 CA USA",Uber,Transportation,Purchase,23.40,Alex Example
+11/25/2026,11/25/2026,"ACH DEPOSIT INTERNET TRANSFER FROM ACCOUNT ENDING IN 0000",Ach Deposit Internet Transfer From Account Ending In 0000,Payment,Payment,-150.00,Alex Example
+11/21/2026,11/22/2026,"RETURN TARGET 0001 SPRINGFIELD IL",Target,Credit,Credit,-12.50,Alex Example
+11/20/2026,11/21/2026,"TARGET 0001 SPRINGFIELD IL",Target,Shopping,Purchase,48.00,Alex Example

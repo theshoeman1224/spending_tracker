@@ -9,8 +9,8 @@ use finance_core::{
     NewTransaction, TransactionFilter, TransactionPage, TransactionPatch, TransactionRow,
 };
 use finance_importers::{
-    builtin_profiles, parse, MappingSource, ParseRequest, ParsedFile, ParsedRow, RowIssue,
-    DATE_FORMATS,
+    builtin_profiles, parse, MappingSource, ParseRequest, ParsedFile, ParsedRow, PdfSummary,
+    RowIssue, DATE_FORMATS,
 };
 use finance_storage::RuleScope;
 use serde::{Deserialize, Serialize};
@@ -19,7 +19,8 @@ use tauri::State;
 use crate::commands::{with_db, CmdResult};
 use crate::AppState;
 
-/// Statement exports are small; this only guards against picking the wrong file.
+/// Statements are small (PDFs a few MB at most); this only guards against picking the
+/// wrong file.
 const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
 
 #[derive(Serialize)]
@@ -49,6 +50,8 @@ pub struct ImportPreview {
     duplicate_count: usize,
     /// This exact file was imported into this account before.
     previous_import: Option<ImportBatch>,
+    /// For PDF statements: period, balances and whether the rows add up.
+    pdf: Option<PdfSummary>,
 }
 
 fn parse_for_account(
@@ -121,6 +124,7 @@ pub async fn import_preview(
         data_rows: parsed.data_rows,
         skipped: parsed.skipped,
         errors: parsed.errors,
+        pdf: parsed.pdf,
     })
 }
 
@@ -166,6 +170,8 @@ pub async fn import_commit(
         .iter()
         .map(ParsedRow::to_new_transaction)
         .collect();
+    // A PDF's grid is built by the app, not the bank, so it never becomes a saved layout.
+    let save_profile = save_profile.filter(|_| parsed.pdf.is_none());
     let signature: Vec<String> = if parsed.has_header {
         parsed.headers.clone()
     } else {

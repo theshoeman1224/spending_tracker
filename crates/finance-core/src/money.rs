@@ -120,6 +120,12 @@ impl Money {
         if frac.contains('.') || (whole.is_empty() && frac.is_empty()) {
             return Err(MoneyParseError::Invalid(raw.to_string()));
         }
+        // Some exports pad to four places ("-84.2300"); only zeros may go past cents.
+        let frac = if frac.len() > 2 && frac[2..].bytes().all(|b| b == b'0') {
+            &frac[..2]
+        } else {
+            frac
+        };
         if frac.len() > 2 {
             return Err(MoneyParseError::TooPrecise(raw.to_string()));
         }
@@ -233,6 +239,8 @@ mod tests {
         assert_eq!(p(".99"), 99);
         assert_eq!(p("USD 3.00"), 300);
         assert_eq!(p("  0.00 "), 0);
+        assert_eq!(p("-84.2300"), -8423);
+        assert_eq!(p("5.000"), 500);
     }
 
     #[test]

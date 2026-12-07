@@ -3,13 +3,15 @@ name = "finance-importers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Statement file parsing (CSV, TSV, Excel) into normalized transactions"
+description = "Statement file parsing (CSV, TSV, Excel, PDF) into normalized transactions"
 
 [dependencies]
 finance-core.workspace = true
 calamine.workspace = true
 chrono.workspace = true
 csv.workspace = true
+pdf-extract.workspace = true
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

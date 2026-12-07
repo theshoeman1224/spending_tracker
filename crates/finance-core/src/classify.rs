@@ -37,7 +37,15 @@ pub fn infer_kind(account: AccountKind, amount: Money, description: &str) -> Tra
         AccountKind::CreditCard => {
             if amount.is_negative() {
                 TransactionKind::Purchase
-            } else if has(&["PAYMENT", "AUTOPAY", "AUTO PAY", "THANK YOU"]) {
+            } else if has(&[
+                "PAYMENT",
+                "AUTOPAY",
+                "AUTO PAY",
+                "THANK YOU",
+                // Apple Card: "ACH DEPOSIT INTERNET TRANSFER FROM ACCOUNT ENDING IN …"
+                "ACH DEPOSIT",
+                "TRANSFER FROM",
+            ]) {
                 TransactionKind::Payment
             } else {
                 TransactionKind::Refund
@@ -95,6 +103,14 @@ mod tests {
             TransactionKind::Payment
         );
         assert_eq!(k(C, 2500, "AMAZON MKTPL RETURN"), TransactionKind::Refund);
+        assert_eq!(
+            k(
+                C,
+                15000,
+                "ACH DEPOSIT INTERNET TRANSFER FROM ACCOUNT ENDING IN 0000"
+            ),
+            TransactionKind::Payment
+        );
         assert_eq!(
             k(C, -1834, "PURCHASE INTEREST CHARGE"),
             TransactionKind::Interest

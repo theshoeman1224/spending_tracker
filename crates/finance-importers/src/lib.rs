@@ -1,11 +1,14 @@
-//! Statement file parsing: CSV/TSV/Excel bytes → normalized transactions.
+//! Statement file parsing: CSV/TSV/Excel/PDF bytes → normalized transactions.
 //!
 //! The pipeline is stateless: the UI previews with [`parse`], adjusts the mapping if
 //! needed, then sends the same bytes + mapping back to commit. Nothing about a file is
 //! kept between calls.
 
 mod detect;
+mod pdf;
+mod pdf_text;
 mod profiles;
+mod statement;
 mod table;
 
 use std::collections::HashMap;
@@ -20,6 +23,7 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 pub use detect::DATE_FORMATS;
+pub use pdf::{PdfSummary, PDF_PROFILE_ID, PDF_PROFILE_NAME};
 pub use profiles::{builtin_profiles, guess_mapping, match_profile};
 
 #[derive(Debug, Error)]
@@ -32,6 +36,10 @@ pub enum ImportError {
     Malformed(String),
     #[error("no transaction table found: no row has both a date and an amount")]
     NoTable,
+    #[error(
+        "no transactions found in this PDF: no line starts with a date and ends with an amount"
+    )]
+    NoPdfTransactions,
     #[error("column {0:?} is not in this file")]
     MissingColumn(String),
     #[error("could not recognize the dates in column {0:?}; pick the date format manually")]
@@ -108,6 +116,26 @@ pub struct ParsedFile {
     pub rows: Vec<ParsedRow>,
     pub skipped: Vec<RowIssue>,
     pub errors: Vec<RowIssue>,
+    /// For PDF statements: the period and balances the statement states.
+    pub pdf: Option<PdfSummary>,
+}
+
+/// The text lines the PDF reader sees, with each word's left edge in points, for
+/// diagnosing a statement layout the generic rules misread. Output is the statement's
+/// own content: keep it local.
+pub fn pdf_debug_lines(bytes: &[u8]) -> Result<Vec<String>, ImportError> {
+    Ok(pdf_text::extract(bytes)?
+        .lines
+        .iter()
+        .map(|l| {
+            let words: Vec<String> = l
+                .words
+                .iter()
+                .map(|w| format!("{}@{:.0}", w.text, w.x0))
+                .collect();
+            format!("p{} y{:<4.0} {}", l.page, l.y, words.join(" "))
+        })
+        .collect())
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
@@ -118,6 +146,9 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 pub fn parse(req: ParseRequest<'_>) -> Result<ParsedFile, ImportError> {
+    if pdf::is_pdf(req.file_name, req.bytes) {
+        return parse_pdf(req);
+    }
     let grid = table::read_grid(req.file_name, req.bytes)?;
     let layout = detect::find_table(&grid).ok_or(ImportError::NoTable)?;
 
@@ -177,6 +208,7 @@ pub fn parse(req: ParseRequest<'_>) -> Result<ParsedFile, ImportError> {
         rows: Vec::new(),
         skipped: Vec::new(),
         errors: Vec::new(),
+        pdf: None,
     };
     let Some(mapping) = mapping else {
         return Ok(parsed);
@@ -187,13 +219,65 @@ pub fn parse(req: ParseRequest<'_>) -> Result<ParsedFile, ImportError> {
     Ok(parsed)
 }
 
+/// PDF statements become a fixed grid (Date, Description, Amount, Page, Section) with
+/// dates already resolved and amounts already signed. A mapping from the user can
+/// still flip every sign.
+fn parse_pdf(req: ParseRequest<'_>) -> Result<ParsedFile, ImportError> {
+    let today = chrono::Local::now().date_naive();
+    let (mut grid, mut summary) = pdf::read(req.bytes, req.account_kind, today)?;
+    let headers = grid.remove(0);
+    // "Line" numbers for PDFs count statement rows, which keeps them unique.
+    let data: Vec<(usize, Vec<String>)> = grid
+        .into_iter()
+        .enumerate()
+        .map(|(i, row)| (i + 1, row))
+        .collect();
+    let (mapping, source) = match req.mapping {
+        Some(m) => (m, MappingSource::Manual),
+        None => (pdf::mapping(), MappingSource::Profile),
+    };
+    let mut parsed = ParsedFile {
+        file_sha256: sha256_hex(req.bytes),
+        headers,
+        has_header: true,
+        sample_rows: data.iter().take(5).map(|(_, r)| r.clone()).collect(),
+        profile_id: Some(PDF_PROFILE_ID.into()),
+        profile_name: Some(PDF_PROFILE_NAME.into()),
+        mapping_source: source,
+        mapping: None,
+        date_format: None,
+        data_rows: data.len(),
+        rows: Vec::new(),
+        skipped: Vec::new(),
+        errors: Vec::new(),
+        pdf: None,
+    };
+    apply_mapping(&mut parsed, &mapping, &data, req.account_kind)?;
+    parsed.mapping = Some(mapping);
+    summary.parsed_net = parsed.rows.iter().fold(Money::ZERO, |t, r| t + r.amount);
+    parsed.pdf = Some(summary);
+    Ok(parsed)
+}
+
 fn column(headers: &[String], name: &str) -> Result<usize, ImportError> {
     profiles::find_column(headers, name).ok_or_else(|| ImportError::MissingColumn(name.into()))
 }
 
-enum Amount {
-    Single { col: usize, negate: bool },
-    DebitCredit { debit: usize, credit: usize },
+enum Amount<'a> {
+    Single {
+        col: usize,
+        negate: bool,
+    },
+    DebitCredit {
+        debit: usize,
+        credit: usize,
+    },
+    Directed {
+        col: usize,
+        direction: usize,
+        inflow: &'a [String],
+        outflow: &'a [String],
+    },
 }
 
 fn apply_mapping(
@@ -224,6 +308,17 @@ fn apply_mapping(
             debit: column(headers, debit)?,
             credit: column(headers, credit)?,
         },
+        AmountSpec::Directed {
+            column: c,
+            direction,
+            inflow,
+            outflow,
+        } => Amount::Directed {
+            col: column(headers, c)?,
+            direction: column(headers, direction)?,
+            inflow,
+            outflow,
+        },
     };
 
     let date_format = match &mapping.date_format {
@@ -251,8 +346,39 @@ fn apply_mapping(
             continue;
         };
 
-        let amount = match amount {
-            Amount::Single { col, negate } => {
+        let amount = match &amount {
+            Amount::Directed {
+                col,
+                direction,
+                inflow,
+                outflow,
+            } => {
+                let text = cell(row, *col);
+                if text.is_empty() {
+                    out.skipped.push(issue("no amount".into()));
+                    continue;
+                }
+                let value = match parse_amount(text) {
+                    Ok(m) => m.abs(),
+                    Err(e) => {
+                        out.errors.push(issue(e));
+                        continue;
+                    }
+                };
+                let dir = cell(row, *direction);
+                let is = |list: &[String]| list.iter().any(|v| v.eq_ignore_ascii_case(dir));
+                if is(inflow) {
+                    value
+                } else if is(outflow) {
+                    -value
+                } else {
+                    out.errors.push(issue(format!(
+                        "unknown direction {dir:?} (money in or out?)"
+                    )));
+                    continue;
+                }
+            }
+            &Amount::Single { col, negate } => {
                 let text = cell(row, col);
                 if text.is_empty() {
                     out.skipped.push(issue("no amount".into()));
@@ -267,7 +393,7 @@ fn apply_mapping(
                     }
                 }
             }
-            Amount::DebitCredit { debit, credit } => {
+            &Amount::DebitCredit { debit, credit } => {
                 let (d, c) = (cell(row, debit), cell(row, credit));
                 if d.is_empty() && c.is_empty() {
                     out.skipped.push(issue("no amount".into()));
