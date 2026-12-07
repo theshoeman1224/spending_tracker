@@ -510,3 +510,67 @@ export interface WhatIf {
 	interest_saved: Cents;
 	months_saved: number;
 }
+
+// --- Sanitized AI export (M6)
+
+export interface ExportOptions {
+	/** Names, addresses, anything to remove wherever it appears. */
+	private_terms: string[];
+	include_institutions: boolean;
+	embed_transactions: boolean;
+}
+
+export interface ExportRequest {
+	from: string | null;
+	to: string | null;
+	/** Empty = all accounts. */
+	account_ids: Id[];
+	options: ExportOptions;
+}
+
+export type Redaction =
+	'name' | 'person' | 'account_number' | 'email' | 'phone' | 'reference_id' | 'number' | 'location';
+
+export const REDACTION_LABELS: Record<Redaction, string> = {
+	name: 'Your private terms',
+	person: 'People paid or paying',
+	account_number: 'Account numbers',
+	email: 'Email addresses',
+	phone: 'Phone numbers',
+	reference_id: 'Reference IDs',
+	number: 'Store & check numbers',
+	location: 'Locations & addresses'
+};
+
+export interface Segment {
+	text: string;
+	redaction: Redaction | null;
+}
+
+export type FindingKind = 'account_number' | 'masked_account' | 'private_term' | 'email' | 'phone';
+
+export interface Finding {
+	file: string;
+	line: number;
+	kind: FindingKind;
+	text: string;
+	context: string;
+}
+
+export interface ExportBundle {
+	report_md: string;
+	transactions_csv: string;
+	transaction_count: number;
+	account_count: number;
+	first_date: string | null;
+	last_date: string | null;
+	redaction_counts: { kind: Redaction; transactions: number }[];
+	examples: { segments: Segment[]; result: string; count: number }[];
+	changed_descriptions: number;
+	findings: Finding[];
+}
+
+export interface SavedExport {
+	report_path: string;
+	csv_path: string;
+}

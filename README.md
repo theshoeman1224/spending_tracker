@@ -13,8 +13,8 @@ Your data stays on your machine. The app opens no network ports and loads no rem
 | 3 | Rules/categories/tags, transfer matching, overview charts | **done** |
 | 4 | Subscription detection, loans (amortization + payment matching) | **done** |
 | 5 | PDF statement importers (generic reader; bank-specific tuning from real samples) | **done** |
-| 6 | Sanitized AI export (aliasing, masking, preview, leak scan) | next |
-| 7 | SimpleFIN bank sync (Plaid optional) | |
+| 6 | Sanitized AI export (aliasing, masking, preview, leak scan) | **done** |
+| 7 | SimpleFIN bank sync (Plaid optional) | next |
 
 ## Layout
 
@@ -23,6 +23,7 @@ crates/finance-core     domain types, Money (i64 cents), categorizer + merchant 
                         (data/merchants.toml), pure logic (no I/O)
 crates/finance-importers CSV/TSV/Excel/PDF parsing, bank profiles (profiles/us_banks.toml), dedupe
 crates/finance-storage  SQLCipher database, migrations (migrations/*.sql), repositories
+crates/finance-export   sanitized AI report: description sanitizer, report builder, leak scan
 src-tauri               desktop shell: keychain, IPC commands (src/commands.rs)
 ui                      SvelteKit 3 + Svelte 5 + Tailwind 4 static SPA
 ```
@@ -62,9 +63,41 @@ Each import is categorized as it lands. Your rules on **Categories & rules** go 
 
 ## Subscriptions and loans
 
-**Subscriptions** are found automatically after every import, from the same merchant charging on a regular schedule (weekly to yearly). A monthly charge needs three occurrences; a yearly one needs two. Price changes are tracked, a late charge is flagged (cancelled, card changed, or not imported yet), and you can hide anything that isn't really a subscription. Hidden ones stay hidden on later scans. Loan payments are left to the Loans page.
+**Subscriptions** are found automatically after every import, from the same merchant charging on a regular schedule (weekly to yearly). A monthly charge needs three occurrences; a yearly one needs two. If a subscription stopped and started again (a break of more than two periods), the latest run is what counts. Price changes are tracked, a late charge is flagged (cancelled, card changed, or not imported yet), and you can hide anything that isn't really a subscription. Hidden ones stay hidden on later scans. Loan payments are left to the Loans page.
 
 **Loans** take their terms from your paperwork: amount borrowed, APR, term, first payment date, and optionally the payment and escrow. Payments are found in two ways. Money into the loan account counts, from imported loan statements. So do payments out of other accounts whose description contains text you choose, such as `ROCKET MORTGAGE`. Each payment is split into escrow, interest and principal from the terms. A loan account without its own statements shows that estimated balance, which also feeds net worth. The page compares your balance with the original schedule, projects the payoff date, and shows what extra monthly or one-time payments would save.
+
+## AI export
+
+**AI export** builds a report of your finances to paste into an AI assistant. The app itself sends nothing anywhere. It produces a Markdown report and a transactions CSV with:
+
+- a summary, accounts, monthly cash flow, spending by category, top merchants, recurring charges and loans;
+- every transaction in the period, with exact amounts, category, merchant, transfer counterpart and a recurring flag.
+
+**What is removed:**
+
+- Accounts are renamed by type ("Card A", "Checking B"). The letters follow the order the accounts were created, so they stay the same from one export to the next. Account names, last-4 digits and notes are never exported, and bank names are optional.
+- Descriptions are cleaned by rules. They lose:
+  - card and account numbers, masked or not;
+  - emails and phone numbers;
+  - reference, confirmation and trace IDs;
+  - store and check numbers;
+  - street addresses, apartment numbers, cities and states;
+  - the people in Zelle, Venmo, Cash App and similar payments, and payroll "INDN:" names.
+- Your **private terms** are removed wherever they appear, in any case or word order. These are your name, family members, address and anything else you list. The list is kept in the encrypted database.
+
+The preview shows every changed description with the removed parts struck out, plus the full report text.
+
+**Leak scan:** before anything can be saved or copied, a separate scan reads the finished text for anything that looks like:
+
+- a card or account number (12+ digits, or card-style groups);
+- a masked account number ("ending in 1234");
+- an email or phone number;
+- one of your private terms.
+
+Any hit blocks the export. Category, tag and bank names are your own words, so only your private terms are removed from them, and the scan is what catches a number typed into one.
+
+"Save to Downloads" writes `spending-report-YYYY-MM-DD.md` and `spending-transactions-YYYY-MM-DD.csv`, readable only by you. Skim the report before sharing it: the rules cover the common US bank formats, not every possible one.
 
 ## Getting started
 

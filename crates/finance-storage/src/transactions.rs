@@ -322,6 +322,26 @@ impl Database {
             .collect()
     }
 
+    /// Every transaction matching `filter`, ignoring its limit and offset.
+    pub fn all_transactions(
+        &self,
+        filter: &TransactionFilter,
+    ) -> StorageResult<Vec<TransactionRow>> {
+        let mut page = filter.clone();
+        page.limit = 1000;
+        page.offset = 0;
+        let mut out = Vec::new();
+        loop {
+            let rows = self.query_transactions(&page)?.rows;
+            let n = rows.len();
+            out.extend(rows);
+            if n < 1000 {
+                return Ok(out);
+            }
+            page.offset += 1000;
+        }
+    }
+
     pub fn query_transactions(&self, filter: &TransactionFilter) -> StorageResult<TransactionPage> {
         let (where_sql, params) = where_clause(filter);
 

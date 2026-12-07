@@ -120,16 +120,18 @@ pub fn detect(charges: &[Charge]) -> Vec<DetectedSeries> {
         let clusters: Vec<_> = amount_clusters(&group)
             .into_iter()
             .filter(|c| stable_amounts(c))
-            .filter_map(|c| regular_cadence(&c).map(|cadence| series(&c, cadence)))
+            .filter_map(|c| latest_run(&c).map(|(run, cadence)| series(run, cadence)))
             .collect();
         let covered: usize = clusters.iter().map(|s| s.transaction_ids.len()).sum();
         // Price groups that explain every charge win (two Apple plans billed two weeks
         // apart are two monthly series, not one biweekly one). Otherwise the merchant's
-        // whole history may still be one regular bill with a varying amount.
+        // history may still be one regular bill with a varying amount.
         if covered < group.len() {
-            if let Some(cadence) = regular_cadence(&group) {
-                found.push(series(&group, cadence));
-                continue;
+            if let Some((run, cadence)) = latest_run(&group) {
+                if run.len() > covered {
+                    found.push(series(run, cadence));
+                    continue;
+                }
             }
         }
         found.extend(clusters);
@@ -150,6 +152,22 @@ fn series(charges: &[&Charge], cadence: Cadence) -> DetectedSeries {
         transaction_ids: charges.iter().map(|c| c.transaction_id).collect(),
         latest_amount: last.amount,
     }
+}
+
+/// The regular series in these date-sorted charges: all of them, or else the latest
+/// run that starts after a break of more than two periods (a subscription cancelled
+/// and restarted, or an unrelated old charge at the same merchant).
+fn latest_run<'a, 'b>(charges: &'b [&'a Charge]) -> Option<(&'b [&'a Charge], Cadence)> {
+    if let Some(cadence) = regular_cadence(charges) {
+        return Some((charges, cadence));
+    }
+    (1..charges.len()).find_map(|start| {
+        let run = &charges[start..];
+        let cadence = regular_cadence(run)?;
+        let (days, tol) = cadence.days_and_tolerance();
+        let gap = (charges[start].date - charges[start - 1].date).num_days() as f64;
+        (gap > 2.0 * days + 1.5 * tol).then_some((run, cadence))
+    })
 }
 
 /// The cadence these date-sorted charges follow, if any. Every interval must be one
@@ -422,6 +440,29 @@ mod tests {
                 ("Amazon".into(), Cadence::Monthly, 6, 1499),
                 ("Apple".into(), Cadence::Monthly, 5, 99),
                 ("Apple".into(), Cadence::Monthly, 5, 1099),
+            ]
+        );
+    }
+
+    #[test]
+    fn restarted_after_a_break() {
+        let mut b = Builder(vec![]);
+        // One charge last year, then six months in a row with a price rise.
+        b.add("Netflix", "2025-12-16", 1549);
+        b.monthly(
+            "Netflix",
+            "2026-06-15",
+            6,
+            |i| if i < 4 { 1549 } else { 1799 },
+        );
+        // Three months off, then back: the latest run counts.
+        b.add("Gym", "2026-01-10", 3000);
+        b.monthly("Gym", "2026-04-10", 3, |_| 3000);
+        assert_eq!(
+            found(&b),
+            [
+                ("Gym".into(), Cadence::Monthly, 3, 3000),
+                ("Netflix".into(), Cadence::Monthly, 6, 1799),
             ]
         );
     }

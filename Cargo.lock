@@ -1268,6 +1268,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "finance-export"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "csv",
+ "finance-core",
+ "finance-importers",
+ "finance-storage",
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "finance-importers"
 version = "0.1.0"
 dependencies = [
@@ -3971,6 +3985,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "finance-core",
+ "finance-export",
  "finance-importers",
  "finance-storage",
  "getrandom 0.3.4",

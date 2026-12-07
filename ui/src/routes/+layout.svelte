@@ -21,7 +21,7 @@
 	});
 
 	// Sections arrive milestone by milestone; later ones are listed so the roadmap is visible.
-	const nav = [
+	const nav: { href?: string; label: string; soon?: string }[] = [
 		{ href: '/', label: 'Overview' },
 		{ href: '/accounts', label: 'Accounts' },
 		{ href: '/transactions', label: 'Transactions' },
@@ -29,7 +29,8 @@
 		{ href: '/categories', label: 'Categories & rules' },
 		{ href: '/subscriptions', label: 'Subscriptions' },
 		{ href: '/loans', label: 'Loans' },
-		{ label: 'AI export', soon: 'M6' }
+		{ href: '/export', label: 'AI export' },
+		{ label: 'Bank sync', soon: 'M7' }
 	];
 </script>
 

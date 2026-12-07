@@ -13,6 +13,10 @@ import type {
 	CategoryInput,
 	ColumnMapping,
 	DetectStats,
+	ExportBundle,
+	ExportOptions,
+	ExportRequest,
+	SavedExport,
 	Loan,
 	LoanDetail,
 	LoanInput,
@@ -100,6 +104,11 @@ export interface Api {
 	updateLoan(id: Id, input: LoanInput): Promise<Loan>;
 	deleteLoan(id: Id): Promise<void>;
 	loanWhatIf(id: Id, extraMonthly: Cents, lumpSum: Cents): Promise<WhatIf>;
+	getExportOptions(): Promise<ExportOptions>;
+	/** Builds the report and runs the leak scan; also remembers the options. */
+	exportPreview(request: ExportRequest): Promise<ExportBundle>;
+	/** Rebuilds and writes the files to Downloads; refused if the scan finds anything. */
+	exportSave(request: ExportRequest): Promise<SavedExport>;
 }
 
 export interface ImportRequest {
@@ -157,7 +166,10 @@ const tauriApi: Api = {
 	createLoan: (input) => call('create_loan', { input }),
 	updateLoan: (id, input) => call('update_loan', { id, input }),
 	deleteLoan: (id) => call('delete_loan', { id }),
-	loanWhatIf: (id, extraMonthly, lumpSum) => call('loan_what_if', { id, extraMonthly, lumpSum })
+	loanWhatIf: (id, extraMonthly, lumpSum) => call('loan_what_if', { id, extraMonthly, lumpSum }),
+	getExportOptions: () => call('get_export_options'),
+	exportPreview: (request) => call('export_preview', { request }),
+	exportSave: (request) => call('export_save', { request })
 };
 
 async function desktopOnly(): Promise<never> {
@@ -281,7 +293,14 @@ function previewApi(): Api {
 		createLoan: desktopOnly,
 		updateLoan: desktopOnly,
 		deleteLoan: desktopOnly,
-		loanWhatIf: desktopOnly
+		loanWhatIf: desktopOnly,
+		getExportOptions: async () => ({
+			private_terms: [],
+			include_institutions: true,
+			embed_transactions: true
+		}),
+		exportPreview: desktopOnly,
+		exportSave: desktopOnly
 	};
 }
 

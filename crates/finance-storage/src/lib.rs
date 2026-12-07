@@ -7,6 +7,7 @@ mod db;
 mod error;
 mod loans;
 mod profiles;
+mod settings;
 mod subscriptions;
 mod transactions;
 mod transfers;

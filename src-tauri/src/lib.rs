@@ -2,6 +2,7 @@
 
 mod category_commands;
 mod commands;
+mod export_commands;
 mod import_commands;
 mod keystore;
 mod plan_commands;
@@ -89,6 +90,9 @@ pub fn run() {
             plan_commands::update_loan,
             plan_commands::delete_loan,
             plan_commands::loan_what_if,
+            export_commands::get_export_options,
+            export_commands::export_preview,
+            export_commands::export_save,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");
