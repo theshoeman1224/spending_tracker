@@ -21,10 +21,6 @@ const LOAN_SELECT: &str = "
            EXISTS(SELECT 1 FROM transactions t WHERE t.account_id = l.account_id)
     FROM loans l JOIN accounts a ON a.id = l.account_id";
 
-fn invalid(e: impl ToString) -> StorageError {
-    StorageError::Invalid(e.to_string())
-}
-
 fn loan_from_row(r: &Row<'_>) -> rusqlite::Result<(Loan, String)> {
     let rate: String = r.get(4)?;
     Ok((
@@ -49,7 +45,7 @@ fn loan_from_row(r: &Row<'_>) -> rusqlite::Result<(Loan, String)> {
 
 fn finish((mut loan, rate): (Loan, String)) -> StorageResult<Loan> {
     loan.terms.annual_rate = Decimal::from_str(&rate)
-        .map_err(|_| invalid(format!("stored interest rate {rate:?} is not a number")))?;
+        .map_err(|_| StorageError::Bug(format!("stored interest rate {rate:?} is not a number")))?;
     Ok(loan)
 }
 
@@ -113,12 +109,15 @@ impl Database {
     /// Add a loan, attaching it to an existing loan account or creating one (opening
     /// balance = the amount borrowed, as of the origination date).
     pub fn create_loan(&mut self, input: LoanInput) -> StorageResult<Loan> {
-        input.terms.validate().map_err(invalid)?;
+        input.terms.validate()?;
         let (account_id, created) = match input.account_id {
             Some(id) => {
                 let account = self.get_account(id)?;
                 if account.kind != AccountKind::Loan {
-                    return Err(invalid(format!("“{}” is not a loan account", account.name)));
+                    return Err(StorageError::invalid_fix(
+                        format!("“{}” is not a loan account", account.name),
+                        "Pick a loan account, or create a new one by choosing “New account” and giving it a name.",
+                    ));
                 }
                 (id, false)
             }
@@ -129,7 +128,7 @@ impl Database {
                     .map(str::trim)
                     .unwrap_or_default();
                 if name.is_empty() {
-                    return Err(invalid("give the loan a name"));
+                    return Err(StorageError::invalid("Give the loan a name."));
                 }
                 let account = self.create_account(AccountInput {
                     institution_id: None,
@@ -172,7 +171,10 @@ impl Database {
                     rusqlite::Error::SqliteFailure(f, _)
                         if f.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE =>
                     {
-                        invalid("that account already has a loan")
+                        StorageError::invalid_fix(
+                            "That account already has a loan.",
+                            "Edit the existing loan instead, or pick another account.",
+                        )
                     }
                     _ => e.into(),
                 });
@@ -184,7 +186,7 @@ impl Database {
 
     /// Change a loan's terms and payment matching (its account stays the same).
     pub fn update_loan(&mut self, id: Id, input: LoanInput) -> StorageResult<Loan> {
-        input.terms.validate().map_err(invalid)?;
+        input.terms.validate()?;
         let t = &input.terms;
         let changed = self.conn().execute(
             "UPDATE loans SET principal_cents = ?1, annual_rate = ?2, term_months = ?3,
@@ -260,7 +262,7 @@ impl Database {
 
     fn detail_for(&self, loan: Loan, today: NaiveDate) -> StorageResult<LoanDetail> {
         let payments = self.loan_payments(&loan)?;
-        let progress = loan::progress(&loan.terms, &payments, today).map_err(invalid)?;
+        let progress = loan::progress(&loan.terms, &payments, today)?;
         Ok(LoanDetail { loan, progress })
     }
 
@@ -285,7 +287,7 @@ impl Database {
             extra_monthly,
             lump_sum,
         )
-        .map_err(invalid)
+        .map_err(Into::into)
     }
 
     /// Every transaction counted as a payment toward some loan.
@@ -568,7 +570,9 @@ mod tests {
             terms: terms(),
             payment_match: None,
         });
-        assert!(matches!(dup, Err(StorageError::Invalid(m)) if m.contains("already has a loan")));
+        assert!(
+            matches!(dup, Err(StorageError::Invalid { message: m, .. }) if m.contains("already has a loan"))
+        );
         let not_loan = db.create_loan(LoanInput {
             account_id: Some(chk),
             account_name: None,
@@ -577,7 +581,7 @@ mod tests {
             payment_match: None,
         });
         assert!(
-            matches!(not_loan, Err(StorageError::Invalid(m)) if m.contains("not a loan account"))
+            matches!(not_loan, Err(StorageError::Invalid { message: m, .. }) if m.contains("not a loan account"))
         );
         let bad = db.create_loan(LoanInput {
             account_id: None,
@@ -589,7 +593,7 @@ mod tests {
             },
             payment_match: None,
         });
-        assert!(matches!(bad, Err(StorageError::Invalid(_))));
+        assert!(matches!(bad, Err(StorageError::Invalid { .. })));
         assert_eq!(
             db.list_accounts(true).unwrap().len(),
             2,

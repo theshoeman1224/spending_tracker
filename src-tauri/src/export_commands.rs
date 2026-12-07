@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
 use crate::commands::{with_db, CmdResult};
+use crate::error::AppError;
 use crate::AppState;
 
 const OPTIONS_KEY: &str = "export_options";
@@ -108,10 +109,15 @@ pub async fn export_save(
 ) -> CmdResult<SavedExport> {
     let bundle = build_for(&state, &request)?;
     if !bundle.findings.is_empty() {
-        return Err(format!(
-            "not saved: the leak scan found {} problem(s). Add the names to the private list \
-             or change the data, then preview again",
-            bundle.findings.len()
+        return Err(AppError::input(
+            "export.leak_found",
+            format!(
+                "Nothing was saved: the leak scan found {} possible leak{}",
+                bundle.findings.len(),
+                if bundle.findings.len() == 1 { "" } else { "s" }
+            ),
+            "Add the flagged names to “Private terms”, or rename the flagged category, tag or \
+             bank, then update the preview",
         ));
     }
     let dir = app
@@ -119,12 +125,21 @@ pub async fn export_save(
         .download_dir()
         .or_else(|_| app.path().document_dir())
         .or_else(|_| app.path().home_dir())
-        .map_err(|e| format!("no folder to save into: {e}"))?;
+        .map_err(|e| {
+            AppError::system(
+                "export.no_folder",
+                "There's no Downloads, Documents or home folder to save into",
+                "Create a Downloads folder in your home folder, then try again",
+            )
+            .with_detail(e)
+        })?;
     let stamp = chrono::Local::now().format("%Y-%m-%d").to_string();
     let report = unused_path(&dir, &format!("spending-report-{stamp}"), "md");
     let csv = unused_path(&dir, &format!("spending-transactions-{stamp}"), "csv");
-    write_private(&report, &bundle.report_md).map_err(|e| format!("{}: {e}", report.display()))?;
-    write_private(&csv, &bundle.transactions_csv).map_err(|e| format!("{}: {e}", csv.display()))?;
+    write_private(&report, &bundle.report_md)
+        .map_err(|e| AppError::io("save the report", &report, &e))?;
+    write_private(&csv, &bundle.transactions_csv)
+        .map_err(|e| AppError::io("save the transactions file", &csv, &e))?;
     Ok(SavedExport {
         report_path: report.display().to_string(),
         csv_path: csv.display().to_string(),

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ErrorNotice from '#lib/components/ErrorNotice.svelte';
+	import { toAppError, type AppError } from '#lib/errors.ts';
 	import { api } from '#lib/api.ts';
 	import { formatCents } from '#lib/money.ts';
 	import { upcoming } from '#lib/recurring.ts';
@@ -7,7 +9,7 @@
 	let subs = $state<Subscription[]>([]);
 	let loaded = $state(false);
 	let busy = $state(false);
-	let error = $state<string | null>(null);
+	let error = $state<AppError | string | null>(null);
 	let notice = $state<string | null>(null);
 
 	async function load() {
@@ -15,7 +17,7 @@
 			subs = await api.listSubscriptions();
 			loaded = true;
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 	$effect(() => {
@@ -50,7 +52,7 @@
 					: `Found ${r.found} recurring charges; nothing new.`;
 			await load();
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		} finally {
 			busy = false;
 		}
@@ -61,7 +63,7 @@
 			await api.setSubscriptionDismissed(s.id, value);
 			await load();
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -80,7 +82,7 @@
 	Re-scans run automatically after each import. Hide anything that isn't really a subscription.
 </p>
 
-{#if error}<p class="mt-3 text-sm text-red-700" role="alert">{error}</p>{/if}
+<ErrorNotice error={error} class="mt-3" />
 {#if notice}
 	<p class="mt-3 text-sm text-emerald-800 dark:text-emerald-300" role="status">
 		{notice} <button class="ml-2 text-stone-500 underline" onclick={() => (notice = null)}>Dismiss</button>

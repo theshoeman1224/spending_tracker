@@ -49,21 +49,15 @@ const WORD_GAP: f64 = 0.18;
 pub(crate) fn extract(bytes: &[u8]) -> Result<PdfText, ImportError> {
     // The PDF reader panics on some malformed or exotic files; a bad statement must
     // never take the app down with it.
-    catch_unwind(AssertUnwindSafe(|| extract_inner(bytes))).unwrap_or_else(|_| {
-        Err(ImportError::Malformed(
-            "this PDF uses features the reader can't handle; try the bank's CSV export".into(),
-        ))
-    })
+    catch_unwind(AssertUnwindSafe(|| extract_inner(bytes)))
+        .unwrap_or(Err(ImportError::UnreadablePdf))
 }
 
 fn extract_inner(bytes: &[u8]) -> Result<PdfText, ImportError> {
     let mut doc = Document::load_mem(bytes)
         .map_err(|e| ImportError::Malformed(format!("not a readable PDF ({e})")))?;
     if doc.is_encrypted() && doc.decrypt("").is_err() {
-        return Err(ImportError::Unsupported(
-            "this PDF is password-protected; save an unprotected copy (print to PDF) and import that"
-                .into(),
-        ));
+        return Err(ImportError::PasswordProtected);
     }
     let pages = doc.get_pages().len() as u32;
     let mut collector = Collector::default();

@@ -1,23 +1,23 @@
-//! IPC commands called from the UI (ui/src/lib/api.ts). Errors cross as strings.
+//! IPC commands called from the UI (ui/src/lib/api.ts). Errors cross as [`AppError`]:
+//! what went wrong, how to fix it, and whose problem it is (see docs/errors.md).
 
 use finance_core::{Account, AccountInput, Id, Institution};
 use finance_storage::{Database, StorageResult};
 use serde::Serialize;
 use tauri::State;
 
+use crate::error::{poisoned, AppError};
 use crate::AppState;
 
-pub type CmdResult<T> = Result<T, String>;
+pub type CmdResult<T> = Result<T, AppError>;
 
 pub fn with_db<T>(
     state: &AppState,
     f: impl FnOnce(&mut Database) -> StorageResult<T>,
 ) -> CmdResult<T> {
     let mutex = state.db.as_ref().map_err(Clone::clone)?;
-    let mut db = mutex
-        .lock()
-        .map_err(|_| "database lock poisoned".to_string())?;
-    f(&mut db).map_err(|e| e.to_string())
+    let mut db = mutex.lock().map_err(|_| poisoned())?;
+    f(&mut db).map_err(AppError::from)
 }
 
 #[derive(Serialize)]

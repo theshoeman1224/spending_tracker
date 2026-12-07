@@ -45,13 +45,12 @@ impl Database {
     ) -> StorageResult<ImportProfile> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(StorageError::Invalid("profile name is required".into()));
+            return Err(StorageError::invalid("Enter a name for the layout."));
         }
         if signature.is_empty() {
-            return Err(StorageError::Invalid(
-                "a profile needs header names to recognize files by; files without a header row \
-                 can't be saved as a profile"
-                    .into(),
+            return Err(StorageError::invalid_fix(
+                "This file has no header row, so its layout can't be recognized later.",
+                "Untick “Save this layout” and import the file as it is.",
             ));
         }
         self.conn().execute(
@@ -70,8 +69,8 @@ impl Database {
         self.list_user_profiles()?
             .into_iter()
             .find(|p| p.name.eq_ignore_ascii_case(name))
-            .ok_or(StorageError::Invalid(
-                "profile vanished after saving".into(),
+            .ok_or(StorageError::Bug(
+                "import layout missing right after saving".into(),
             ))
     }
 
@@ -129,11 +128,11 @@ mod tests {
 
         assert!(matches!(
             db.save_user_profile("x", None, &[], &mapping(false)),
-            Err(StorageError::Invalid(_))
+            Err(StorageError::Invalid { .. })
         ));
         assert!(matches!(
             db.save_user_profile(" ", None, &sig, &mapping(false)),
-            Err(StorageError::Invalid(_))
+            Err(StorageError::Invalid { .. })
         ));
 
         let id: Id = p.id.trim_start_matches("user:").parse().unwrap();

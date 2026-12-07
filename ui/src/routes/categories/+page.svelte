@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ErrorNotice from '#lib/components/ErrorNotice.svelte';
+	import { toAppError, type AppError } from '#lib/errors.ts';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
 	import { categoryLabel, groupLabel, lookups, refreshLookups } from '#lib/lookups.svelte.ts';
@@ -17,7 +19,7 @@
 
 	let rules = $state<Rule[]>([]);
 	let accounts = $state<Account[]>([]);
-	let error = $state<string | null>(null);
+	let error = $state<AppError | string | null>(null);
 	let notice = $state<string | null>(null);
 	let busy = $state(false);
 
@@ -25,7 +27,7 @@
 		try {
 			[rules, accounts] = await Promise.all([api.listRules(), api.listAccounts(true), refreshLookups()]);
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 	$effect(() => {
@@ -41,7 +43,7 @@
 		try {
 			return await fn();
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		} finally {
 			busy = false;
 		}
@@ -287,7 +289,7 @@
 	the bank's own category. Anything you set by hand on a transaction is never overwritten.
 </p>
 
-{#if error}<p class="mt-3 text-sm text-red-700" role="alert">{error}</p>{/if}
+<ErrorNotice error={error} class="mt-3" />
 {#if notice}
 	<p class="mt-3 text-sm text-emerald-800 dark:text-emerald-300" role="status">
 		{notice}

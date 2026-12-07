@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ErrorNotice from '#lib/components/ErrorNotice.svelte';
+	import { toAppError, type AppError } from '#lib/errors.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
@@ -23,7 +25,7 @@
 
 	let accounts = $state<Account[]>([]);
 	let result = $state<TransactionPage | null>(null);
-	let error = $state<string | null>(null);
+	let error = $state<AppError | string | null>(null);
 	let loading = $state(false);
 	let sort = $state<TransactionSort>('date_desc');
 	let offset = $state(0);
@@ -34,7 +36,7 @@
 	const subscriptionId = $derived(Number(page.url.searchParams.get('subscription')) || null);
 
 	$effect(() => {
-		api.listAccounts(true).then((a) => (accounts = a), (e: Error) => (error = e.message));
+		api.listAccounts(true).then((a) => (accounts = a), (e) => (error = toAppError(e)));
 	});
 
 	// Any filter change goes back to the first page.
@@ -65,7 +67,7 @@
 				error = null;
 			}
 		} catch (e) {
-			if (seq === requestSeq) error = (e as Error).message;
+			if (seq === requestSeq) error = toAppError(e);
 		} finally {
 			if (seq === requestSeq) loading = false;
 		}
@@ -95,7 +97,7 @@
 		try {
 			replaceRow(await api.updateTransaction(row.id, { kind }));
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -119,7 +121,7 @@
 				suggest = { merchant: row.description, categoryId: id, categoryName: updated.category_name };
 			}
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -147,7 +149,7 @@
 			notice = `Rule created: “${s.merchant}” → ${s.categoryName}. ${r.updated.toLocaleString()} transactions updated.`;
 			await load();
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -162,7 +164,7 @@
 			await api.setTransactionTags(row.id, ids);
 			replaceRow({ ...row, tags: lookups.tags.filter((t) => ids.includes(t.id)) });
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 	async function addNewTag(row: TransactionRow) {
@@ -174,7 +176,7 @@
 			newTag = '';
 			if (!row.tags.some((t) => t.id === tag.id)) await toggleTag(row, tag.id);
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -190,7 +192,7 @@
 			await api.unpairTransfer(row.id);
 			await load();
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -198,7 +200,7 @@
 		try {
 			replaceRow(await api.updateTransaction(row.id, { needs_review: !row.needs_review }));
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -215,7 +217,7 @@
 		try {
 			replaceRow(await api.updateTransaction(row.id, { notes: notesDraft }));
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -226,7 +228,7 @@
 			await api.deleteTransaction(row.id);
 			await load();
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -270,7 +272,7 @@
 	</div>
 {/if}
 
-{#if error}<p class="mt-4 text-sm text-red-700" role="alert">{error}</p>{/if}
+<ErrorNotice error={error} class="mt-4" />
 {#if notice}
 	<p class="mt-3 text-sm text-emerald-800 dark:text-emerald-300" role="status">
 		{notice} <button class="ml-2 text-stone-500 underline" onclick={() => (notice = null)}>Dismiss</button>

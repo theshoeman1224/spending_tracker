@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ErrorNotice from '#lib/components/ErrorNotice.svelte';
+	import { AppError, toAppError } from '#lib/errors.ts';
 	import { api, inTauri } from '#lib/api.ts';
 	import MultiSelect from '#lib/components/MultiSelect.svelte';
 	import { EXPORT_RANGES, exportRange, parseTerms, type ExportRange } from '#lib/export.ts';
@@ -32,7 +34,7 @@
 	/** The request the shown preview was built from. */
 	let previewed = $state<string | null>(null);
 	let busy = $state(false);
-	let error = $state<string | null>(null);
+	let error = $state<AppError | string | null>(null);
 	let notice = $state<string | null>(null);
 	let tab = $state<'changes' | 'report' | 'csv'>('changes');
 	let only = $state<Redaction | null>(null);
@@ -71,7 +73,7 @@
 				embedTransactions = opts.embed_transactions;
 				if (inTauri && accts.length) await preview();
 			} catch (e) {
-				error = (e as Error).message;
+				error = toAppError(e);
 			}
 		})();
 	});
@@ -86,7 +88,7 @@
 			previewed = sent;
 			only = null;
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		} finally {
 			busy = false;
 		}
@@ -99,7 +101,7 @@
 			const r = await api.exportSave(JSON.parse(previewed!));
 			notice = `Saved ${r.report_path} and ${r.csv_path}.`;
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		} finally {
 			busy = false;
 		}
@@ -111,7 +113,13 @@
 			await navigator.clipboard.writeText(bundle.report_md);
 			notice = 'Report copied. Paste it into the AI chat of your choice.';
 		} catch (e) {
-			error = `Couldn't copy: ${(e as Error).message}`;
+			error = new AppError({
+				source: 'system',
+				code: 'export.clipboard',
+				message: 'The report couldn’t be copied to the clipboard.',
+				fix: 'Use “Save to Downloads” instead, then open the saved report and copy it from there.',
+				detail: String(e)
+			});
 		}
 	}
 
@@ -134,7 +142,7 @@
 	copied while it finds anything. Nothing is sent anywhere by this app.
 </p>
 
-{#if error}<p class="mt-3 text-sm text-red-700" role="alert">{error}</p>{/if}
+<ErrorNotice error={error} class="mt-3" />
 {#if notice}
 	<p class="mt-3 text-sm break-all text-emerald-800 dark:text-emerald-300" role="status">
 		{notice} <button class="ml-2 text-stone-500 underline" onclick={() => (notice = null)}>Dismiss</button>

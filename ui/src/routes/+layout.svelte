@@ -3,6 +3,8 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
 	import { inTauri } from '#lib/api.ts';
+	import ErrorNotice from '#lib/components/ErrorNotice.svelte';
+	import { toAppError, type AppError } from '#lib/errors.ts';
 	import { filters, saveFilters } from '#lib/filters.svelte.ts';
 	import { refreshLookups } from '#lib/lookups.svelte.ts';
 	import type { LayoutProps } from './$types';
@@ -14,6 +16,9 @@
 		JSON.stringify(filters);
 		saveFilters();
 	});
+
+	// Anything a page didn't catch is still reported, never lost in the console.
+	let unexpected = $state<AppError | null>(null);
 
 	// Categories and tags feed the filter bar on every page.
 	$effect(() => {
@@ -33,6 +38,20 @@
 		{ label: 'Bank sync', soon: 'M7' }
 	];
 </script>
+
+<svelte:window
+	onerror={(e) => {
+		const ev = e as unknown as ErrorEvent;
+		unexpected = toAppError(ev.error ?? ev.message);
+	}}
+	onunhandledrejection={(e) => (unexpected = toAppError(e.reason))}
+/>
+
+{#if unexpected}
+	<div class="fixed right-4 bottom-4 z-50 w-[28rem] max-w-[calc(100vw-2rem)] rounded-md bg-white shadow-lg dark:bg-stone-900">
+		<ErrorNotice error={unexpected} ondismiss={() => (unexpected = null)} />
+	</div>
+{/if}
 
 <svelte:head>
 	<link rel="icon" href={favicon} />

@@ -30,8 +30,13 @@ pub use profiles::{builtin_profiles, guess_mapping, match_profile};
 pub enum ImportError {
     #[error("the file is empty")]
     Empty,
-    #[error("unsupported file: {0}")]
-    Unsupported(String),
+    #[error("the PDF is password-protected")]
+    PasswordProtected,
+    #[error("the PDF has no text layer (probably a scan)")]
+    ScannedPdf,
+    /// The PDF reader gave up on the file (it panicked or hit unsupported features).
+    #[error("the PDF uses features the reader can't handle")]
+    UnreadablePdf,
     #[error("could not read the file: {0}")]
     Malformed(String),
     #[error("no transaction table found: no row has both a date and an amount")]

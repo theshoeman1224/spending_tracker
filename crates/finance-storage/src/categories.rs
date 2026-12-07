@@ -139,7 +139,7 @@ impl Database {
     fn check_category_input(&self, input: &CategoryInput, id: Option<Id>) -> StorageResult<String> {
         let name = input.name.trim().to_string();
         if name.is_empty() {
-            return Err(StorageError::Invalid("category name is required".into()));
+            return Err(StorageError::invalid("Enter a name for the category."));
         }
         if let Some(parent) = input.parent_id {
             let parent_of_parent: Option<Option<Id>> = self
@@ -153,15 +153,17 @@ impl Database {
             match parent_of_parent {
                 None => return Err(not_found("category", parent)),
                 Some(Some(_)) => {
-                    return Err(StorageError::Invalid(
-                        "categories can only be nested one level deep".into(),
+                    return Err(StorageError::invalid_fix(
+                        "Categories can only be nested one level deep.",
+                        "Pick a top-level category as the parent.",
                     ))
                 }
                 Some(None) => {}
             }
             if Some(parent) == id {
-                return Err(StorageError::Invalid(
-                    "a category can't be its own parent".into(),
+                return Err(StorageError::invalid_fix(
+                    "A category can't be its own parent.",
+                    "Pick a different parent, or none.",
                 ));
             }
             if let Some(id) = id {
@@ -171,8 +173,9 @@ impl Database {
                     |r| r.get(0),
                 )?;
                 if has_children {
-                    return Err(StorageError::Invalid(
-                        "a category with sub-categories can't become a sub-category".into(),
+                    return Err(StorageError::invalid_fix(
+                        "A category with sub-categories can't become a sub-category.",
+                        "Move or delete its sub-categories first.",
                     ));
                 }
             }
@@ -182,7 +185,10 @@ impl Database {
 
     fn map_duplicate_name(e: rusqlite::Error, name: &str) -> StorageError {
         if unique_violation(&e) {
-            StorageError::Invalid(format!("a category named “{name}” already exists"))
+            StorageError::invalid_fix(
+                format!("A category named “{name}” already exists."),
+                "Choose another name, or use the existing category.",
+            )
         } else {
             e.into()
         }
@@ -260,7 +266,7 @@ impl Database {
     pub fn create_tag(&mut self, name: &str) -> StorageResult<Tag> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(StorageError::Invalid("tag name is required".into()));
+            return Err(StorageError::invalid("Enter a name for the tag."));
         }
         self.conn().execute(
             "INSERT INTO tags (name) VALUES (?1) ON CONFLICT(name) DO NOTHING",
@@ -340,9 +346,7 @@ impl Database {
 
     /// Create (`id` = None) or replace a rule.
     pub fn save_rule(&mut self, id: Option<Id>, input: RuleInput) -> StorageResult<Rule> {
-        let r = input
-            .normalized()
-            .map_err(|e| StorageError::Invalid(e.to_string()))?;
+        let r = input.normalized()?;
         let direction = direction_str(r.direction);
         let min = r.min_amount.map(|m| m.cents().abs());
         let max = r.max_amount.map(|m| m.cents().abs());
@@ -409,8 +413,7 @@ impl Database {
     /// Run the categorizer over stored transactions: merchant names, categories (unless
     /// set manually), rule-set types (unless set manually) and rule tags.
     pub fn apply_rules(&mut self, scope: &RuleScope) -> StorageResult<ApplyStats> {
-        let categorizer = Categorizer::new(self.list_rules()?, &self.list_categories()?)
-            .map_err(|e| StorageError::Invalid(e.to_string()))?;
+        let categorizer = Categorizer::new(self.list_rules()?, &self.list_categories()?)?;
 
         let (filter, values): (String, Vec<Id>) = match scope {
             RuleScope::All => (String::new(), vec![]),
@@ -557,11 +560,8 @@ impl Database {
         {
             input.set_merchant = Some("(preview)".into());
         }
-        let input = input
-            .normalized()
-            .map_err(|e| StorageError::Invalid(e.to_string()))?;
-        let categorizer = Categorizer::new(vec![Rule { id: 0, input }], &[])
-            .map_err(|e| StorageError::Invalid(e.to_string()))?;
+        let input = input.normalized()?;
+        let categorizer = Categorizer::new(vec![Rule { id: 0, input }], &[])?;
         let mut stmt = self
             .conn()
             .prepare("SELECT account_id, amount_cents, raw_description, kind FROM transactions")?;
@@ -705,13 +705,15 @@ mod tests {
             name: "groceries".into(),
             is_income: false,
         });
-        assert!(matches!(dup, Err(StorageError::Invalid(m)) if m.contains("already exists")));
+        assert!(
+            matches!(dup, Err(StorageError::Invalid { message: m, .. }) if m.contains("already exists"))
+        );
         let nested = db.create_category(&CategoryInput {
             parent_id: Some(bakery.id),
             name: "X".into(),
             is_income: false,
         });
-        assert!(matches!(nested, Err(StorageError::Invalid(_))));
+        assert!(matches!(nested, Err(StorageError::Invalid { .. })));
         let parent_into_child = db.update_category(
             food,
             &CategoryInput {
@@ -720,7 +722,10 @@ mod tests {
                 is_income: false,
             },
         );
-        assert!(matches!(parent_into_child, Err(StorageError::Invalid(_))));
+        assert!(matches!(
+            parent_into_child,
+            Err(StorageError::Invalid { .. })
+        ));
 
         db.update_category(
             bakery.id,
@@ -897,7 +902,7 @@ mod tests {
                     ..by_desc_rule()
                 }
             ),
-            Err(StorageError::Invalid(_))
+            Err(StorageError::Invalid { .. })
         ));
     }
 

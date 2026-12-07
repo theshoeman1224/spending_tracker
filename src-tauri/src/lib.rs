@@ -2,6 +2,7 @@
 
 mod category_commands;
 mod commands;
+mod error;
 mod export_commands;
 mod import_commands;
 mod keystore;
@@ -16,21 +17,21 @@ use tauri::Manager;
 pub struct AppState {
     /// `Err` holds a startup failure (missing key, wrong key, keychain down). Every
     /// command returns it, so the UI can show the reason instead of the app crashing.
-    pub db: Result<Mutex<Database>, String>,
+    pub db: Result<Mutex<Database>, error::AppError>,
     pub db_path: PathBuf,
 }
 
-fn open_database(path: &Path) -> Result<Database, String> {
-    let key = keystore::database_key(path.exists()).map_err(|e| e.to_string())?;
-    let mut db = Database::open_encrypted(path, &key).map_err(|e| e.to_string())?;
+fn open_database(path: &Path) -> Result<Database, error::AppError> {
+    let key = keystore::database_key(path.exists())?;
+    let mut db = Database::open_encrypted(path, &key)?;
     // Transactions imported before categorization existed get merchants, categories
     // and transfer matches once.
-    if db.needs_categorization().map_err(|e| e.to_string())? {
-        db.apply_rules(&RuleScope::All).map_err(|e| e.to_string())?;
-        db.match_transfers().map_err(|e| e.to_string())?;
+    if db.needs_categorization()? {
+        db.apply_rules(&RuleScope::All)?;
+        db.match_transfers()?;
     }
     // Cheap, and keeps subscriptions current with everything stored.
-    db.detect_subscriptions().map_err(|e| e.to_string())?;
+    db.detect_subscriptions()?;
     Ok(db)
 }
 

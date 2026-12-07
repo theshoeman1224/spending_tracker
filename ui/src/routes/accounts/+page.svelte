@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ErrorNotice from '#lib/components/ErrorNotice.svelte';
+	import { toAppError, type AppError } from '#lib/errors.ts';
 	import { api } from '#lib/api.ts';
 	import { centsToInput, formatCents, parseDollars } from '#lib/money.ts';
 	import {
@@ -13,7 +15,7 @@
 	let accounts = $state<Account[]>([]);
 	let institutions = $state<Institution[]>([]);
 	let showArchived = $state(false);
-	let loadError = $state<string | null>(null);
+	let loadError = $state<AppError | string | null>(null);
 
 	async function reload() {
 		try {
@@ -23,7 +25,7 @@
 			]);
 			loadError = null;
 		} catch (e) {
-			loadError = (e as Error).message;
+			loadError = toAppError(e);
 		}
 	}
 
@@ -47,7 +49,7 @@
 	let dialog: HTMLDialogElement | undefined = $state();
 	let editingId = $state<number | null>(null);
 	let form = $state(blankForm());
-	let formError = $state<string | null>(null);
+	let formError = $state<AppError | string | null>(null);
 	let saving = $state(false);
 
 	function blankForm() {
@@ -109,21 +111,21 @@
 			dialog?.close();
 			await reload();
 		} catch (e) {
-			formError = (e as Error).message;
+			formError = toAppError(e);
 		} finally {
 			saving = false;
 		}
 	}
 
 	// ---- Archive / delete --------------------------------------------------------------
-	let actionError = $state<string | null>(null);
+	let actionError = $state<AppError | string | null>(null);
 
 	async function toggleArchived(a: Account) {
 		try {
 			await api.setAccountArchived(a.id, !a.archived);
 			await reload();
 		} catch (e) {
-			actionError = (e as Error).message;
+			actionError = toAppError(e);
 		}
 	}
 
@@ -135,7 +137,7 @@
 			await api.deleteAccount(a.id);
 			await reload();
 		} catch (e) {
-			actionError = (e as Error).message;
+			actionError = toAppError(e);
 		}
 	}
 </script>
@@ -151,9 +153,7 @@
 	</div>
 </div>
 
-{#if loadError || actionError}
-	<p class="mt-4 text-sm text-red-700" role="alert">{loadError ?? actionError}</p>
-{/if}
+<ErrorNotice error={loadError ?? actionError} class="mt-4" />
 
 {#if accounts.length === 0 && !loadError}
 	<p class="mt-8 text-sm text-stone-500">
@@ -280,7 +280,7 @@
 			added to it. Only the last 4 digits are stored. Never enter a full card or account number.
 		</p>
 
-		{#if formError}<p class="text-sm text-red-700" role="alert">{formError}</p>{/if}
+		<ErrorNotice error={formError} class="" />
 
 		<div class="flex justify-end gap-2">
 			<button type="button" class="btn-ghost" onclick={() => dialog?.close()}>Cancel</button>

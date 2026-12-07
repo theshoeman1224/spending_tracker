@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ErrorNotice from '#lib/components/ErrorNotice.svelte';
+	import { toAppError, type AppError } from '#lib/errors.ts';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
 	import { monthLabel } from '#lib/chart.ts';
@@ -16,7 +18,7 @@
 	let info = $state<AppInfo | null>(null);
 	let summary = $state<OverviewSummary | null>(null);
 	let loading = $state(false);
-	let error = $state<string | null>(null);
+	let error = $state<AppError | string | null>(null);
 
 	$effect(() => {
 		Promise.all([api.listAccounts(true), api.appInfo()])
@@ -24,7 +26,7 @@
 				accounts = a;
 				info = i;
 			})
-			.catch((e: Error) => (error = e.message));
+			.catch((e) => (error = toAppError(e)));
 	});
 
 	const query = $derived(toQuery(filters));
@@ -41,7 +43,7 @@
 					error = null;
 				}
 			})
-			.catch((e: Error) => mine === seq && (error = e.message))
+			.catch((e) => mine === seq && (error = toAppError(e)))
 			.finally(() => mine === seq && (loading = false));
 	});
 
@@ -81,7 +83,7 @@
 {:else}
 	<div class="mt-4"><FilterBar {accounts} /></div>
 
-	{#if error}<p class="mt-4 text-sm text-red-700" role="alert">{error}</p>{/if}
+	<ErrorNotice error={error} class="mt-4" />
 
 	{#if summary}
 		<div class={['mt-5 grid grid-cols-2 gap-4 transition-opacity lg:grid-cols-4', loading && 'opacity-60']}>

@@ -4,6 +4,7 @@
 // in-memory preview backend is used instead. Nothing is persisted in that mode.
 
 import { invoke } from '@tauri-apps/api/core';
+import { AppError, desktopOnlyError, toAppError } from './errors.ts';
 import type {
 	Account,
 	AccountInput,
@@ -41,12 +42,12 @@ import type {
 
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-/** Errors from Rust arrive as plain strings; normalize them to Error. */
+/** Every failure becomes an AppError (what went wrong, how to fix it, whose problem). */
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 	try {
 		return await invoke<T>(cmd, args);
 	} catch (e) {
-		throw new Error(typeof e === 'string' ? e : String((e as Error)?.message ?? e));
+		throw toAppError(e);
 	}
 }
 
@@ -173,7 +174,7 @@ const tauriApi: Api = {
 };
 
 async function desktopOnly(): Promise<never> {
-	throw new Error('This runs in the desktop app (`just dev`), not the browser preview.');
+	throw desktopOnlyError();
 }
 
 function previewApi(): Api {
@@ -190,9 +191,20 @@ function previewApi(): Api {
 		return inst.id;
 	};
 	const build = (id: Id, input: AccountInput, prev?: Account): Account => {
-		if (!input.name.trim()) throw new Error('account name is required');
+		if (!input.name.trim())
+			throw new AppError({
+				source: 'input',
+				code: 'account.name',
+				message: 'Account name is required.',
+				fix: 'Enter a name for the account.'
+			});
 		if (input.last4 && !/^\d{4}$/.test(input.last4))
-			throw new Error('last4 must be exactly 4 digits');
+			throw new AppError({
+				source: 'input',
+				code: 'account.last4',
+				message: 'Last4 must be exactly 4 digits.',
+				fix: 'Enter the last 4 digits of the card or account number, or leave it blank.'
+			});
 		const institution_id = institutionFor(input);
 		return {
 			...input,
@@ -209,7 +221,7 @@ function previewApi(): Api {
 	};
 	const find = (id: Id) => {
 		const a = accounts.find((x) => x.id === id);
-		if (!a) throw new Error(`account ${id} not found`);
+		if (!a) throw toAppError(new Error(`account ${id} not found`));
 		return a;
 	};
 

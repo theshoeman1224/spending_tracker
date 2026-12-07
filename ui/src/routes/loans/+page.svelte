@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ErrorNotice from '#lib/components/ErrorNotice.svelte';
+	import { toAppError, type AppError } from '#lib/errors.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
@@ -11,14 +13,14 @@
 	let loans = $state<LoanDetail[]>([]);
 	let accounts = $state<Account[]>([]);
 	let loaded = $state(false);
-	let error = $state<string | null>(null);
+	let error = $state<AppError | string | null>(null);
 
 	async function load() {
 		try {
 			[loans, accounts] = await Promise.all([api.listLoans(), api.listAccounts(true)]);
 			loaded = true;
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 	$effect(() => {
@@ -61,7 +63,7 @@
 	}
 	let draft = $state<Draft | null>(null);
 	let saving = $state(false);
-	let formError = $state<string | null>(null);
+	let formError = $state<AppError | string | null>(null);
 
 	function newDraft() {
 		formError = null;
@@ -144,7 +146,7 @@
 			await load();
 			goto(`/loans?id=${loan.id}`);
 		} catch (e) {
-			formError = (e as Error).message;
+			formError = toAppError(e);
 		} finally {
 			saving = false;
 		}
@@ -162,7 +164,7 @@
 			await load();
 			goto('/loans');
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -170,7 +172,7 @@
 	let extraMonthly = $state('');
 	let lumpSum = $state('');
 	let whatIf = $state<WhatIf | null>(null);
-	let whatIfError = $state<string | null>(null);
+	let whatIfError = $state<AppError | string | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
 		const id = selected?.loan.id;
@@ -184,7 +186,7 @@
 		timer = setTimeout(() => {
 			api.loanWhatIf(id, extra, lump).then(
 				(w) => ((whatIf = w), (whatIfError = null)),
-				(e: Error) => (whatIfError = e.message)
+				(e) => (whatIfError = toAppError(e))
 			);
 		}, 250);
 	});
@@ -239,7 +241,7 @@
 	{/if}
 </div>
 
-{#if error}<p class="mt-3 text-sm text-red-700" role="alert">{error}</p>{/if}
+<ErrorNotice error={error} class="mt-3" />
 
 {#if draft}
 	<form
@@ -309,7 +311,7 @@
 			term. For the matching text, copy a word or two from how the payment appears in your checking account.
 			Payments recorded in the loan account itself (from imported loan statements) are always used.
 		</p>
-		{#if formError}<p class="mt-3 text-sm text-red-700" role="alert">{formError}</p>{/if}
+		<ErrorNotice error={formError} class="mt-3" />
 		<div class="mt-4 flex justify-end gap-2">
 			<button type="button" class="btn-ghost" onclick={() => (draft = null)}>Cancel</button>
 			<button class="btn-primary" disabled={saving}>{draft.id === null ? 'Add loan' : 'Save'}</button>
@@ -458,7 +460,7 @@
 			</div>
 			<div class="mt-4 text-sm" aria-live="polite">
 				{#if whatIfError}
-					<p class="text-red-700">{whatIfError}</p>
+					<ErrorNotice error={whatIfError} />
 				{:else if whatIf}
 					{#if whatIf.scenario}
 						<p>

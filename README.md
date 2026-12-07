@@ -28,6 +28,8 @@ src-tauri               desktop shell: keychain, IPC commands (src/commands.rs)
 ui                      SvelteKit 3 + Svelte 5 + Tailwind 4 static SPA
 ```
 
+**Errors:** every error the app shows says what went wrong, how to fix it, and whether it's something you entered, the file, your computer, or a bug in Spending Tracker. Bugs come with a "Copy details" button for reporting. Conventions for contributors: [docs/errors.md](docs/errors.md).
+
 **Money convention:** amounts are signed integer cents. Positive means money into an account, negative means money out. Liability balances (cards, loans) are therefore negative, and the UI shows them as "owed".
 
 ## Importing statements

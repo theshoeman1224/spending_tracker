@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ErrorNotice from '#lib/components/ErrorNotice.svelte';
+	import { toAppError, type AppError } from '#lib/errors.ts';
 	import { api } from '#lib/api.ts';
 	import { formatCents } from '#lib/money.ts';
 	import {
@@ -18,7 +20,7 @@
 	let accounts = $state<Account[]>([]);
 	let history = $state<ImportBatch[]>([]);
 	let profiles = $state<ImportProfile[]>([]);
-	let error = $state<string | null>(null);
+	let error = $state<AppError | string | null>(null);
 
 	let accountId = $state<number | null>(null);
 	let file = $state<{ name: string; bytes: Uint8Array } | null>(null);
@@ -38,7 +40,7 @@
 		try {
 			[history, profiles] = await Promise.all([api.listImports(), api.listImportProfiles()]);
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -48,7 +50,7 @@
 				accounts = a;
 				if (accountId === null && a.length === 1) accountId = a[0].id;
 			},
-			(e: Error) => (error = e.message)
+			(e) => (error = toAppError(e))
 		);
 		refreshLists();
 	});
@@ -72,7 +74,7 @@
 				profileName = account?.institution_name ?? '';
 			}
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 			preview = null;
 		} finally {
 			busy = false;
@@ -148,7 +150,7 @@
 			file = null;
 			await refreshLists();
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		} finally {
 			busy = false;
 		}
@@ -173,7 +175,7 @@
 			await api.undoImport(b.id);
 			await refreshLists();
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -183,7 +185,7 @@
 			await api.deleteImportProfile(p.id);
 			await refreshLists();
 		} catch (e) {
-			error = (e as Error).message;
+			error = toAppError(e);
 		}
 	}
 
@@ -222,7 +224,7 @@
 	already saved.
 </p>
 
-{#if error}<p class="mt-4 text-sm text-red-700" role="alert">{error}</p>{/if}
+<ErrorNotice error={error} class="mt-4" />
 
 {#if accounts.length === 0}
 	<div class="card mt-6 max-w-lg p-6 text-sm">

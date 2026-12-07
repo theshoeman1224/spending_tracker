@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::commands::{with_db, CmdResult};
+use crate::error::AppError;
 use crate::AppState;
 
 /// Statements are small (PDFs a few MB at most); this only guards against picking the
@@ -62,8 +63,11 @@ fn parse_for_account(
     mapping: Option<ColumnMapping>,
 ) -> CmdResult<ParsedFile> {
     if bytes.len() > MAX_FILE_BYTES {
-        return Err(format!(
-            "{file_name} is larger than 25 MB; is it a statement export?"
+        return Err(AppError::file(
+            "import.too_large",
+            format!("“{file_name}” is larger than 25 MB, far bigger than a statement export"),
+            "Check you picked the right file. If it is a statement, download a shorter date \
+             range from your bank",
         ));
     }
     let (kind, user_profiles) = with_db(state, |db| {
@@ -77,7 +81,7 @@ fn parse_for_account(
         user_profiles: &user_profiles,
         mapping,
     })
-    .map_err(|e| e.to_string())
+    .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -163,7 +167,12 @@ pub async fn import_commit(
         Some(mapping.clone()),
     )?;
     if parsed.rows.is_empty() {
-        return Err("no transactions could be read with this mapping".into());
+        return Err(AppError::input(
+            "import.nothing_mapped",
+            "No transactions could be read with this column mapping",
+            "Check the date, description and amount columns under “Column mapping”; the \
+             preview shows what each row becomes",
+        ));
     }
     let rows: Vec<NewTransaction> = parsed
         .rows
@@ -262,7 +271,14 @@ pub async fn delete_import_profile(
     let id: Id = profile_id
         .strip_prefix("user:")
         .and_then(|n| n.parse().ok())
-        .ok_or("only saved (non built-in) profiles can be deleted")?;
+        .ok_or_else(|| {
+            AppError::input(
+                "import.builtin_layout",
+                "Built-in bank layouts can't be deleted, only ones you saved",
+                "Leave it in place; it's only used for files that match it",
+            )
+            .with_detail(&profile_id)
+        })?;
     with_db(&state, |db| db.delete_user_profile(id))
 }
 

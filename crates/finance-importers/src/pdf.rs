@@ -58,11 +58,7 @@ pub(crate) fn read(
 ) -> Result<(Grid, PdfSummary), ImportError> {
     let text = pdf_text::extract(bytes)?;
     if text.lines.is_empty() {
-        return Err(ImportError::Unsupported(
-            "this PDF has no text in it, so it's probably a scan. Download the statement \
-             from the bank's website instead (or its CSV export)"
-                .into(),
-        ));
+        return Err(ImportError::ScannedPdf);
     }
     let st = statement::read(&text.lines, account, today);
     if st.rows.is_empty() {
